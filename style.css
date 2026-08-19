@@ -1,4 +1,4 @@
-@import "/home/yarko/.cache/wal/gtk-theme.css";
+@import "/home/$USER/.cache/wal/gtk-theme.css";
 
 #main_window {
     background: @background;
@@ -8,6 +8,7 @@
     font-size: 14px;
     box-shadow: none;
     border: none;
+    transition: background 0.3s, color 0.3s;
 }
 
 #main_vbox {
@@ -20,6 +21,14 @@
     background-color: @background;
     background-image: linear-gradient(135deg, @color4a, @color5a, @color6a);
 }
+
+#datetime_label, #progress_percentage_label, #time_percentage_label {
+    font-size: 11px;
+    font-style: italic; 
+    padding: 0px 5px;
+    border-radius: 6px;
+}
+
 #progressbar-time * {
     border-radius: 0px 0px 6px 6px;
     box-shadow: none;
@@ -105,4 +114,29 @@
 #add_task_button  > *{
     font-size: 30px;
     margin-right: 4px;
+}
+
+#label {
+    font-family: monospace;
+    color: @cursor;
+}
+
+#entry button.up {
+        background-color: shade(@color1, 1.1);
+        color: @cursor;
+        border: none;
+}
+
+#entry button.down {
+        background-color: shade(@color1, 0.9);
+        color: @cursor;
+        border: none;
+}
+
+#entry button:hover {
+    background: transparent;
+    background-image: linear-gradient(135deg, shade(@color5, 1.1), shade(@color6, 1.1), @color4);
+    color: @background;
+    border: none;
+    box-shadow: none;
 }
