@@ -22,11 +22,15 @@
     background-image: linear-gradient(135deg, @color4a, @color5a, @color6a);
 }
 
-#datetime_label, #progress_percentage_label, #time_percentage_label {
+#italic_label, #datetime_label{
     font-size: 11px;
     font-style: italic; 
     padding: 0px 5px;
     border-radius: 6px;
+}
+
+#datetime_label_event_box:hover {
+    border-bottom: 1px solid @cursor;
 }
 
 #progressbar-time * {
