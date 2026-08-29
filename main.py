@@ -5,11 +5,15 @@ import os
 import os.path
 from pathlib import Path
 import json
+import re
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Gdk
 from datetime import datetime
 import shutil
 from string import Template
+
+def trim_seconds(seconds):
+    return seconds - seconds % 60
 
 def seconds_to_ymdhms(seconds):
     years = seconds // (365*24*3600)
@@ -92,14 +96,15 @@ class ProgressBarWindow(Gtk.Window):
 
         self.load_tasks_from_json()
 
-    def update_progressbar_time(self, progressbar_time, time_left_label, entries, time_percentage_label):
+    def update_progressbar_time(self, progressbar_time, time_left_label, time_entries, progress_entries, time_percentage_label, schedule_relativity_label):
         try:
-            start_date_entry, start_time_entry, end_date_entry, end_time_entry = entries
+            start_date_entry, start_time_entry, end_date_entry, end_time_entry = time_entries
             start_time = datetime.strptime(f"{start_date_entry.get_text()} {start_time_entry.get_text()}", "%d.%m.%Y %H:%M:%S")
             end_time = datetime.strptime(f"{end_date_entry.get_text()} {end_time_entry.get_text()}", "%d.%m.%Y %H:%M:%S")
         except ValueError:
             progressbar_time.set_fraction(0)
             time_percentage_label.set_text("")
+            schedule_relativity_label.set_text("")
             return True
         total_duration = (end_time - start_time).total_seconds()
         elapsed_duration = (datetime.now() - start_time).total_seconds()
@@ -112,10 +117,20 @@ class ProgressBarWindow(Gtk.Window):
             progressbar_time.set_fraction(fraction)
             progressbar_time.set_text(f"{fraction*100:.2f}%")
             time_percentage_label.set_text(f"{fraction*100:.2f}%")
+            try:
+                current_progress_entry, goal_entry = progress_entries
+                current_value = int(current_progress_entry.get_text())
+                goal_value = int(goal_entry.get_text())
+                progress_fraction = max(0, min(1, current_value / goal_value))
+            except ValueError:
+                progress_fraction = 0
+            schedule_prefix = "Ahead of schedule by" if progress_fraction > fraction else "Behind schedule by"
+            schedule_relativity_label.set_text(f"{schedule_prefix} {seconds_to_ymdhms(trim_seconds(int(abs(progress_fraction - fraction) * total_duration)))}")
         else:
             progressbar_time.set_fraction(0)
             progressbar_time.set_text("0.00%")
             time_percentage_label.set_text("0.00%")
+            schedule_relativity_label.set_text("")
         return True  # Continue calling
 
     def update_progressbar_progress(self, progressbar_progress, entries, progress_percentage_label, progress_left_label):
@@ -228,7 +243,6 @@ class ProgressBarWindow(Gtk.Window):
         date_time_box.pack_start(end_datetime_box, True, True, 0)
 
         self.calendar = Gtk.Calendar()
-        now = datetime.now()
 
         lower_labels_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         lower_labels_box.set_halign(Gtk.Align.FILL)
@@ -252,6 +266,12 @@ class ProgressBarWindow(Gtk.Window):
         progress_percentage_label = Gtk.Label(label="")
         progress_percentage_label.set_name("italic_label")
 
+        schedule_relativity_label_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        schedule_relativity_label_box.set_halign(Gtk.Align.START)
+        schedule_relativity_label_box.set_hexpand(True)
+        schedule_relativity_label = Gtk.Label(label="")
+        schedule_relativity_label.set_name("italic_label")
+
         time_percentage_label_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         time_percentage_label_box.set_halign(Gtk.Align.START)
         time_percentage_label = Gtk.Label(label="")
@@ -267,6 +287,7 @@ class ProgressBarWindow(Gtk.Window):
         datetime_label_event_box.connect("leave-notify-event", lambda w, e: w.unset_state_flags(Gtk.StateFlags.PRELIGHT))
         
         progress_percentage_label_box.pack_start(progress_percentage_label, False, False, 0)
+        schedule_relativity_label_box.pack_start(schedule_relativity_label, False, False, 0)
         time_percentage_label_box.pack_start(time_percentage_label, False, False, 0)
 
         date_time_label_box.pack_start(datetime_label_event_box, False, False, 0)
@@ -275,6 +296,7 @@ class ProgressBarWindow(Gtk.Window):
         lower_labels_box.pack_end(date_time_label_box, False, False, 0)
 
         upper_labels_box.pack_start(progress_percentage_label_box, False, False, 0)
+        upper_labels_box.pack_start(schedule_relativity_label_box, False, False, 0)
         upper_labels_box.pack_end(progress_left_label_box, False, False, 0)
         progressbar_box.pack_start(upper_labels_box, False, False, 0)
         progressbar_box.pack_start(progressbar_progress, True, True, 0)
@@ -390,8 +412,8 @@ class ProgressBarWindow(Gtk.Window):
         self.tasks_container.show_all()
 
         self.update_progressbar_progress(progressbar_progress, progress_entries, progress_percentage_label, progress_left_label)
-        self.update_progressbar_time(progressbar_time, time_left_label, time_entries, time_percentage_label)
-        GLib.timeout_add(1000, lambda: self.update_progressbar_time(progressbar_time, time_left_label, time_entries, time_percentage_label))
+        self.update_progressbar_time(progressbar_time, time_left_label, time_entries, progress_entries, time_percentage_label, schedule_relativity_label)
+        GLib.timeout_add(1000, lambda: self.update_progressbar_time(progressbar_time, time_left_label, time_entries, progress_entries, time_percentage_label, schedule_relativity_label))
 
         for task in self.tasks:
             task["date_time_box"].hide()
