@@ -146,12 +146,13 @@ class ProgressBarWindow(Gtk.Window):
         if goal_value == 0:
             progressbar_progress.set_fraction(1)
             progress_percentage_label.set_text("100%")
-            progress_left_label.set_text("Goal reached")
             return True
         fraction = max(0, min(1, current_value / goal_value))
         progressbar_progress.set_fraction(fraction)
         progress_percentage_label.set_text(f"{fraction*100:.2f}%")
         progress_left_label.set_text(f"{goal_value - current_value} steps left")
+        if goal_value <= current_value:
+            progress_left_label.set_text("Goal reached")
         return True  # Continue calling
     
     def on_datetime_entry_changed(self, entries, datetime_label):
