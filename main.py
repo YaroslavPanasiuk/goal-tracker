@@ -125,7 +125,11 @@ class ProgressBarWindow(Gtk.Window):
             except ValueError:
                 progress_fraction = 0
             schedule_prefix = "Ahead of schedule by" if progress_fraction > fraction else "Behind schedule by"
-            schedule_relativity_label.set_text(f"{schedule_prefix} {seconds_to_ymdhms(trim_seconds(int(abs(progress_fraction - fraction) * total_duration)))}")
+            schedule_postfix = seconds_to_ymdhms(trim_seconds(int(abs(progress_fraction - fraction) * total_duration)))
+            if schedule_postfix == "0s":
+                schedule_relativity_label.set_text("")
+            else:
+                schedule_relativity_label.set_text(f"{schedule_prefix} {schedule_postfix}")
         else:
             progressbar_time.set_fraction(0)
             progressbar_time.set_text("0.00%")
