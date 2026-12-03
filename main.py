@@ -7,7 +7,7 @@ from pathlib import Path
 import json
 import re
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Gdk
+from gi.repository import Gtk, GLib, Gdk, Gio
 from datetime import datetime
 import shutil
 from string import Template
@@ -42,6 +42,43 @@ def seconds_to_ymdhms(seconds):
     return result.strip()
 
 class ProgressBarWindow(Gtk.Window):
+    def _watch_css(self, provider, style_path):
+        """Reload the stylesheet when it or the pywal colors it imports change.
+
+        GTK3 reads a CssProvider once; a wallpaper change rewrites
+        ~/.cache/wal/gtk-theme.css (often by replacing the file), so watch the
+        paths and re-run load_from_path, debounced so a burst of writes
+        reloads once.
+        """
+        cache = os.environ.get('XDG_CACHE_HOME') or os.path.join(Path.home(), '.cache')
+        paths = [style_path, os.path.join(cache, 'wal', 'gtk-theme.css')]
+        self._css_reload_pending = 0
+
+        def reload():
+            self._css_reload_pending = 0
+            try:
+                provider.load_from_path(style_path)
+            except GLib.Error as e:
+                print(f"goal-tracker: CSS reload failed: {e}")
+            return GLib.SOURCE_REMOVE
+
+        def on_change(_monitor, _file, _other, event):
+            if event in (Gio.FileMonitorEvent.CHANGES_DONE_HINT,
+                         Gio.FileMonitorEvent.CREATED,
+                         Gio.FileMonitorEvent.CHANGED,
+                         Gio.FileMonitorEvent.MOVED_IN,
+                         Gio.FileMonitorEvent.RENAMED):
+                if self._css_reload_pending:
+                    GLib.source_remove(self._css_reload_pending)
+                self._css_reload_pending = GLib.timeout_add(300, reload)
+
+        # Keep references: a monitor stops when it is garbage collected.
+        self._css_monitors = []
+        for p in paths:
+            m = Gio.File.new_for_path(p).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            m.connect('changed', on_change)
+            self._css_monitors.append(m)
+
     def __init__(self):
         super().__init__(title="Goal Tracker")
         css_provider = Gtk.CssProvider()
@@ -66,6 +103,7 @@ class ProgressBarWindow(Gtk.Window):
             Gdk.Screen.get_default(),
             css_provider,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._watch_css(css_provider, config_style_path)
         self.set_name("main_window")
 
         self.tasks = []
