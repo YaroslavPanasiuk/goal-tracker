@@ -30,6 +30,7 @@ class LoadResult:
     window: tuple[int, int] | None
     warning: str | None
     migrated_from_v1: bool
+    safe_to_save: bool = True
 
 
 # --- serialisation -----------------------------------------------------------
@@ -180,15 +181,29 @@ def _goal_from_v1(d) -> Goal:
 # --- load / save -------------------------------------------------------------
 
 
-def _quarantine(path: Path) -> Path | None:
+def _unique_backup_name(path: Path, kind: str) -> Path:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    target = path.with_name(f"{path.name}.corrupt-{stamp}")
+    target = path.with_name(f"{path.name}.{kind}-{stamp}")
     n = 1
     while target.exists():
-        target = path.with_name(f"{path.name}.corrupt-{stamp}-{n}")
+        target = path.with_name(f"{path.name}.{kind}-{stamp}-{n}")
         n += 1
+    return target
+
+
+def _quarantine(path: Path) -> Path | None:
+    target = _unique_backup_name(path, "corrupt")
     try:
         os.rename(path, target)
+    except OSError:
+        return None
+    return target
+
+
+def _copy_partial(path: Path) -> Path | None:
+    target = _unique_backup_name(path, "partial")
+    try:
+        shutil.copy2(path, target)
     except OSError:
         return None
     return target
@@ -201,7 +216,8 @@ def load(path: Path) -> LoadResult:
     try:
         raw = path.read_bytes()
     except OSError as e:
-        return LoadResult([], None, f"Could not read {path.name}: {e}", False)
+        msg = f"Could not read {path.name}: {e}. Changes will not be saved."
+        return LoadResult([], None, msg, False, safe_to_save=False)
 
     try:
         data = json.loads(raw)
@@ -217,29 +233,41 @@ def load(path: Path) -> LoadResult:
     except ValueError:  # includes JSONDecodeError and UnicodeDecodeError
         backup = _quarantine(path)
         if backup is None:
-            msg = f"{path.name} could not be read and could not be backed up."
+            msg = (
+                f"{path.name} could not be read and could not be backed up. "
+                "Changes will not be saved."
+            )
         else:
             msg = (
                 f"{path.name} was unreadable. It was kept as {backup.name} "
                 "and a fresh list was started."
             )
-        return LoadResult([], None, msg, False)
+        return LoadResult([], None, msg, False, safe_to_save=backup is not None)
 
     warning = None
+    safe = True
     if skipped:
         noun = "entry" if skipped == 1 else "entries"
         warning = f"{skipped} {noun} in {path.name} could not be read and were skipped."
-    return LoadResult(goals, window, warning, False)
+        partial = _copy_partial(path)
+        if partial is None:
+            safe = False
+            warning += " The original could not be backed up, so changes will not be saved."
+        else:
+            warning += f" The original was kept as {partial.name}."
+    return LoadResult(goals, window, warning, False, safe_to_save=safe)
 
 
 def _load_v1(path: Path, data: list) -> LoadResult:
     backup = path.with_name(path.name + ".v1-backup")
     warning = None
+    safe = True
     if not backup.exists():
         try:
             shutil.copy2(path, backup)
         except OSError as e:
-            warning = f"Could not back up the old {path.name}: {e}"
+            safe = False
+            warning = f"Could not back up the old {path.name}: {e}. Changes will not be saved."
     goals = []
     skipped = 0
     for d in data:
@@ -250,7 +278,7 @@ def _load_v1(path: Path, data: list) -> LoadResult:
     if skipped:
         extra = f"{skipped} old entries could not be converted."
         warning = f"{warning} {extra}" if warning else extra
-    return LoadResult(goals, None, warning, True)
+    return LoadResult(goals, None, warning, True, safe_to_save=safe)
 
 
 def save(path: Path, goals: list[Goal], window: tuple[int, int] | None) -> None:

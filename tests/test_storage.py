@@ -187,3 +187,78 @@ def test_save_is_atomic(tmp_path, monkeypatch):
         storage.save(p, [mk("new")], None)
     assert p.read_bytes() == before
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_unreadable_file_not_safe_to_save(tmp_path):
+    import os
+
+    if os.geteuid() == 0:
+        pytest.skip("root can read anything")
+    p = tmp_path / "tasks.json"
+    p.write_text(json.dumps(_v2([_g("ok")])))
+    p.chmod(0)
+    try:
+        res = storage.load(p)
+    finally:
+        p.chmod(0o600)
+    assert res.goals == [] and not res.safe_to_save
+    assert "not be saved" in res.warning
+    assert p.exists() and json.loads(p.read_text())["goals"][0]["name"] == "ok"
+
+
+def test_v1_backup_failure_not_safe_to_save(tmp_path, monkeypatch):
+    p = tmp_path / "tasks.json"
+    p.write_bytes(V1_SAMPLE.encode())
+
+    def boom(*a, **k):
+        raise OSError("nope")
+
+    monkeypatch.setattr(storage.shutil, "copy2", boom)
+    res = storage.load(p)
+    assert res.migrated_from_v1 and len(res.goals) == 2
+    assert not res.safe_to_save and "not be saved" in res.warning
+
+
+def test_quarantine_failure_not_safe_to_save(tmp_path, monkeypatch):
+    p = tmp_path / "tasks.json"
+    p.write_bytes(b"{not json")
+
+    def boom(*a, **k):
+        raise OSError("nope")
+
+    monkeypatch.setattr(storage.os, "rename", boom)
+    res = storage.load(p)
+    assert not res.safe_to_save and "not be saved" in res.warning
+
+
+def test_skipped_entry_keeps_partial_backup(tmp_path):
+    p = tmp_path / "tasks.json"
+    raw = json.dumps(_v2([_g("ok"), _g("bad", start="nope")])).encode()
+    p.write_bytes(raw)
+    res = storage.load(p)
+    backups = list(tmp_path.glob("tasks.json.partial-*"))
+    assert len(backups) == 1 and backups[0].read_bytes() == raw
+    assert backups[0].name in res.warning
+    assert res.safe_to_save
+
+
+def test_partial_backup_failure_not_safe_to_save(tmp_path, monkeypatch):
+    p = tmp_path / "tasks.json"
+    p.write_text(json.dumps(_v2([_g("ok"), _g("bad", start="nope")])))
+
+    def boom(*a, **k):
+        raise OSError("nope")
+
+    monkeypatch.setattr(storage.shutil, "copy2", boom)
+    res = storage.load(p)
+    assert len(res.goals) == 1 and not res.safe_to_save
+
+
+def test_normal_loads_are_safe_to_save(tmp_path):
+    p = tmp_path / "tasks.json"
+    assert storage.load(p).safe_to_save
+    storage.save(p, [mk("a")], None)
+    res = storage.load(p)
+    assert res.safe_to_save and not list(tmp_path.glob("*.partial-*"))
+    p.write_bytes(V1_SAMPLE.encode())
+    assert storage.load(p).safe_to_save
