@@ -103,8 +103,10 @@ class ThemeManager:
                 "CSS error: %s (%s)", error.message, section.to_string()
             ),
         )
+        # Above USER priority: the desktop theme's ~/.config/gtk-4.0/gtk.css is
+        # loaded at USER and would otherwise restyle the cards' buttons/padding.
         Gtk.StyleContext.add_provider_for_display(
-            display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
         )
         self.reload()
         for p in (pywal_path(), user_style_path()):
