@@ -70,3 +70,17 @@ def test_new_goal_action(tmp_path, saves):
     win = make(tmp_path)
     win.activate_action("win.new-goal", None)
     assert len(win._goals) == 1 and len(win._cards) == 1
+
+
+def test_undo_action_enabled_only_while_pending(tmp_path, saves):
+    win = make(tmp_path, goals=2)
+    action = win.lookup_action("undo")
+    assert not action.get_enabled()
+    win._cards[0].emit("delete-requested")
+    assert action.get_enabled()
+    win.undo()
+    assert not action.get_enabled()
+    win._cards[0].emit("delete-requested")
+    assert action.get_enabled()
+    win._hide_undo()
+    assert not action.get_enabled()

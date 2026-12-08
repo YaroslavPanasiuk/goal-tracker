@@ -100,9 +100,10 @@ class MainWindow(Gtk.ApplicationWindow):
         act_new = Gio.SimpleAction.new("new-goal", None)
         act_new.connect("activate", lambda *_: self.add_goal())
         self.add_action(act_new)
-        act_undo = Gio.SimpleAction.new("undo", None)
-        act_undo.connect("activate", lambda *_: self.undo())
-        self.add_action(act_undo)
+        self._act_undo = Gio.SimpleAction.new("undo", None)
+        self._act_undo.connect("activate", lambda *_: self.undo())
+        self._act_undo.set_enabled(False)
+        self.add_action(self._act_undo)
 
         self.connect("notify::default-width", lambda *_: self.schedule_save())
         self.connect("notify::default-height", lambda *_: self.schedule_save())
@@ -173,6 +174,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._undo = (goal, parent, index)
         self._undo_label.set_text(f'Deleted "{goal.name}"')
         self._undo_revealer.set_reveal_child(True)
+        self._act_undo.set_enabled(True)
         self._cancel_undo_timer()
         self._undo_source = GLib.timeout_add_seconds(UNDO_SECONDS, self._hide_undo)
 
@@ -185,6 +187,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._undo_source = 0
         self._undo = None
         self._undo_revealer.set_reveal_child(False)
+        self._act_undo.set_enabled(False)
         return GLib.SOURCE_REMOVE
 
     def _on_delete_requested(self, card: GoalCard) -> None:
