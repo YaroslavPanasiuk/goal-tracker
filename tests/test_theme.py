@@ -77,3 +77,29 @@ def test_read_css_sources_uses_marked_user_css_and_pywal(tmp_path, monkeypatch):
 def test_pywal_path_respects_xdg_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     assert theme.pywal_path() == tmp_path / "wal" / "gtk-theme.css"
+
+
+def test_migrate_user_css_leaves_symlink_alone(tmp_path):
+    target = tmp_path / "store-style.css"
+    target.write_text("old gtk3")
+    link = tmp_path / "style.css"
+    link.symlink_to(target)
+    assert theme.migrate_user_css(link) is None
+    assert link.is_symlink() and not (tmp_path / "style.css.gtk3-backup").exists()
+    assert theme.legacy_user_css_is_symlink(link)
+
+
+def test_legacy_user_css_is_symlink_cases(tmp_path):
+    marked = tmp_path / "marked.css"
+    marked.write_text(theme.STYLE_MARKER + "\n.x{}")
+    link = tmp_path / "style.css"
+    link.symlink_to(marked)
+    assert not theme.legacy_user_css_is_symlink(link)  # marked: fine
+    plain = tmp_path / "plain.css"
+    plain.write_text("old")
+    assert not theme.legacy_user_css_is_symlink(plain)  # regular file: migrated instead
+    assert not theme.legacy_user_css_is_symlink(tmp_path / "missing.css")
+    dangling = tmp_path / "dangling.css"
+    dangling.symlink_to(tmp_path / "nowhere")
+    assert not theme.legacy_user_css_is_symlink(dangling)
+    assert theme.migrate_user_css(dangling) is None

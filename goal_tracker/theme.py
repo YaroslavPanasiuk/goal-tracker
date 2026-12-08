@@ -29,10 +29,25 @@ def build_css(fallback: str, pywal: str | None, style: str) -> str:
     return fallback + "\n" + (pywal or "") + "\n" + style
 
 
-def migrate_user_css(path: Path) -> Path | None:
-    """Move an unmarked (GTK3-era) user stylesheet out of the way."""
+def legacy_user_css_is_symlink(path: Path) -> bool:
+    """True for an unmarked (GTK3-era) stylesheet that is a symlink (e.g. home-manager)."""
     path = Path(path)
-    if not path.exists():
+    if not path.is_symlink():
+        return False
+    try:
+        return STYLE_MARKER not in path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def migrate_user_css(path: Path) -> Path | None:
+    """Move an unmarked (GTK3-era) user stylesheet out of the way.
+
+    A symlink is never renamed (its target is managed elsewhere, and the link
+    would come back after every rebuild); see ``legacy_user_css_is_symlink``.
+    """
+    path = Path(path)
+    if path.is_symlink() or not path.exists():
         return None
     try:
         if STYLE_MARKER in path.read_text(encoding="utf-8", errors="replace"):

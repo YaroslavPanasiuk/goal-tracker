@@ -57,3 +57,7 @@ Copy `goal_tracker/data/style.css` to `$XDG_CONFIG_HOME/goal-tracker/style.css` 
 Keep the first line, `/* goal-tracker-style: 2 */`. It marks the file as GTK4-compatible. A
 `style.css` without it (for example one from the old GTK3 version) is renamed to
 `style.css.gtk3-backup` and the packaged style is used. Edits are applied live.
+
+If `style.css` is a symlink (for example managed by home-manager) it is never renamed. An
+unmarked symlinked file is ignored and the app shows a warning at startup; update the
+file for GTK4 and add the marker as its first line.

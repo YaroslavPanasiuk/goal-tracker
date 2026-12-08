@@ -9,7 +9,12 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, Gtk  # noqa: E402
 
 from goal_tracker import storage  # noqa: E402
-from goal_tracker.theme import ThemeManager, migrate_user_css, user_style_path  # noqa: E402
+from goal_tracker.theme import (  # noqa: E402
+    ThemeManager,
+    legacy_user_css_is_symlink,
+    migrate_user_css,
+    user_style_path,
+)
 from goal_tracker.window import MainWindow  # noqa: E402
 
 APP_ID = "io.github.YaroslavPanasiuk.GoalTracker"
@@ -37,6 +42,12 @@ class GoalTrackerApp(Gtk.Application):
         else:
             if backup is not None:
                 warnings.append(f"Your old stylesheet was saved as {backup.name}")
+        if legacy_user_css_is_symlink(user_style_path()):
+            warnings.append(
+                "style.css is managed outside the app (a symlink) and is a GTK3-era file, "
+                "so it is being ignored. Update it for GTK4 and add the first line "
+                "/* goal-tracker-style: 2 */"
+            )
         result = storage.load(storage.data_path())
         if result.warning:
             warnings.insert(0, result.warning)
