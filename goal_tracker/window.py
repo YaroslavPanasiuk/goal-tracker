@@ -69,8 +69,22 @@ class MainWindow(Gtk.ApplicationWindow):
         self._list.set_margin_bottom(12)
         self._list.set_margin_start(12)
         self._list.set_margin_end(12)
+        # new goal button, directly under the cards
+        add = Gtk.Button(
+            icon_name="list-add-symbolic",
+            tooltip_text="New goal (Ctrl+N)",
+            halign=Gtk.Align.START,
+        )
+        add.add_css_class("add-goal")
+        add.set_action_name("win.new-goal")
+        add.set_margin_start(12)
+        add.set_margin_end(12)
+        add.set_margin_bottom(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        content.append(self._list)
+        content.append(add)
         scroller = Gtk.ScrolledWindow(
-            vexpand=True, child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER
+            vexpand=True, child=content, hscrollbar_policy=Gtk.PolicyType.NEVER
         )
         root.append(scroller)
         self._drop_target = attach_drop_target(
@@ -78,19 +92,6 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         for goal in self._goals:
             self._add_card(goal)
-
-        # new goal button
-        add = Gtk.Button()
-        add.add_css_class("add-goal")
-        add_box = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
-        add_box.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
-        add_box.append(Gtk.Label(label="New goal"))
-        add.set_child(add_box)
-        add.set_action_name("win.new-goal")
-        add.set_margin_start(12)
-        add.set_margin_end(12)
-        add.set_margin_bottom(12)
-        root.append(add)
 
         # undo bar
         self._undo_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)

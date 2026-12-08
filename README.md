@@ -21,6 +21,16 @@ pytest                     # all tests; GUI tests need a display (-m "not gui" t
 ruff check goal_tracker tests
 ```
 
+## Reordering, subtasks and copying dates
+
+- Drag a goal by the grip handle on its card to reorder goals. Subtasks have their own handle
+  and can be reordered within their parent.
+- The `+` button on a goal adds a subtask.
+- The date picker has a copy button. It copies the date as `dd.mm.yyyy HH:MM` (or `dd.mm.yyyy`
+  when there is no time), which you can paste into any date field.
+- Click the date range label on a card to open the Start and End pickers.
+- The small `+` button under the cards (or Ctrl+N) adds a new goal.
+
 ## Where data lives
 
 - Goals: `$XDG_CONFIG_HOME/goal-tracker/tasks.json` (falls back to `~/.config/goal-tracker/`).
