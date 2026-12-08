@@ -378,3 +378,77 @@ def test_separator_key_replaces_selection(comma_locale):
     spin.get_delegate().select_region(0, 2)
     assert keys.emit("key-pressed", Gdk.KEY_period, 0, 0)
     assert spin.get_text() == ","
+
+
+def _card_with_subtasks(n=3):
+    card, fired = make_card()
+    for _ in range(n):
+        card._add_subtask()
+    fired.clear()
+    return card, fired
+
+
+def _box_children(box):
+    out = []
+    child = box.get_first_child()
+    while child is not None:
+        out.append(child)
+        child = child.get_next_sibling()
+    return out
+
+
+def test_move_subtask_reorders_and_rejects_foreign():
+    card, fired = _card_with_subtasks()
+    subs = list(card.goal.subtasks)
+    cards = list(card._subtask_cards)
+    assert card.move_subtask(subs[2].id, 0) is True
+    assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
+    assert card._subtask_cards == [cards[2], cards[0], cards[1]]
+    assert _box_children(card._subtasks_box) == [cards[2], cards[0], cards[1]]
+    assert len(fired) == 1
+    # no-op slot: own id is accepted (True) but nothing changes, no signal
+    assert card.move_subtask(subs[2].id, 1) is True
+    assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
+    assert len(fired) == 1
+    other, _ = _card_with_subtasks(1)
+    foreign = other.goal.subtasks[0]
+    assert card.move_subtask(foreign.id, 0) is False
+    assert card.move_subtask(card.goal.id, 0) is False
+    assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
+    assert len(fired) == 1
+
+
+def test_drag_source_only_on_grip():
+    from gi.repository import Gtk
+
+    card, _ = make_card()
+
+    def has_drag_source(widget):
+        controllers = widget.observe_controllers()
+        return any(
+            isinstance(controllers.get_item(i), Gtk.DragSource)
+            for i in range(controllers.get_n_items())
+        )
+
+    assert has_drag_source(card._grip)
+    # Gtk.Calendar (inside the date pickers) ships its own internal DragSource.
+    owners = [
+        w
+        for w in [card, *_descendants(card)]
+        if has_drag_source(w) and not isinstance(w, Gtk.Calendar)
+    ]
+    assert owners == [card._grip]
+    for widget in (card, card._name, card._progress_spin, card._target_spin):
+        assert not has_drag_source(widget)
+    sub, _ = make_card(make_goal(id="s"), is_subtask=True)
+    assert has_drag_source(sub._grip)
+    assert sub._grip.get_cursor().get_name() == "grab"
+
+
+def test_subtask_drop_target_rejects_top_level_goal():
+    card, fired = _card_with_subtasks()
+    subs = list(card.goal.subtasks)
+    target = card._subtask_drop_target
+    assert target.emit("drop", card.goal.id, 0.0, -100.0) is False
+    assert target.emit("drop", subs[2].id, 0.0, -100.0) is True
+    assert card.goal.subtasks == [subs[2], subs[0], subs[1]]

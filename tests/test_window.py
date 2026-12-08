@@ -84,3 +84,62 @@ def test_undo_action_enabled_only_while_pending(tmp_path, saves):
     assert action.get_enabled()
     win._hide_undo()
     assert not action.get_enabled()
+
+
+def _list_children(win):
+    out = []
+    child = win._list.get_first_child()
+    while child is not None:
+        out.append(child)
+        child = child.get_next_sibling()
+    return out
+
+
+def _own(saves, tmp_path):
+    # Windows from earlier tests may still have debounced saves pending.
+    return [call for call in saves if call[0] == tmp_path / "tasks.json"]
+
+
+def test_move_goal_reorders_model_widgets_and_saves(tmp_path, saves):
+    win = make(tmp_path, goals=3)
+    goals = list(win._goals)
+    cards = list(win._cards)
+    assert win.move_goal(goals[0].id, 3) is True
+    assert win._goals == [goals[1], goals[2], goals[0]]
+    assert win._cards == [cards[1], cards[2], cards[0]]
+    assert _list_children(win) == [cards[1], cards[2], cards[0]]
+    spin(900)
+    assert len(_own(saves, tmp_path)) == 1
+
+
+def test_move_goal_noop_slot_does_not_save(tmp_path, saves):
+    win = make(tmp_path, goals=3)
+    goals = list(win._goals)
+    assert win.move_goal(goals[1].id, 2) is False
+    assert win.move_goal(goals[1].id, 1) is False
+    assert win._goals == goals
+    spin(900)
+    assert _own(saves, tmp_path) == []
+
+
+def test_move_goal_rejects_subtask_id(tmp_path, saves):
+    win = make(tmp_path, goals=2)
+    win._cards[0]._add_subtask()
+    spin(900)
+    saves.clear()
+    goals = list(win._goals)
+    sub = win._goals[0].subtasks[0]
+    assert win.move_goal(sub.id, 0) is False
+    assert win._goals == goals
+    assert win._goals[0].subtasks == [sub]
+    spin(900)
+    assert _own(saves, tmp_path) == []
+
+
+def test_drop_target_on_list_moves_goal(tmp_path, saves):
+    win = make(tmp_path, goals=3)
+    goals = list(win._goals)
+    target = win._drop_target
+    assert target.emit("drop", goals[2].id, 0.0, -100.0) is True
+    assert win._goals == [goals[2], goals[0], goals[1]]
+    assert target.emit("drop", "no-such-id", 0.0, -100.0) is False

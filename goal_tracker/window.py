@@ -11,7 +11,9 @@ from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
 from goal_tracker import storage  # noqa: E402
 from goal_tracker.model import Goal, new_goal  # noqa: E402
+from goal_tracker.order import move_to  # noqa: E402
 from goal_tracker.widgets.goal_card import GoalCard  # noqa: E402
+from goal_tracker.widgets.reorder import attach_drop_target  # noqa: E402
 
 log = logging.getLogger("goal_tracker")
 
@@ -71,6 +73,9 @@ class MainWindow(Gtk.ApplicationWindow):
             vexpand=True, child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER
         )
         root.append(scroller)
+        self._drop_target = attach_drop_target(
+            self._list, lambda: list(self._cards), self.move_goal
+        )
         for goal in self._goals:
             self._add_card(goal)
 
@@ -128,6 +133,22 @@ class MainWindow(Gtk.ApplicationWindow):
             self._list.insert_child_after(card, self._cards[index - 1] if index > 0 else None)
             self._cards.insert(index, card)
         return card
+
+    def move_goal(self, goal_id: str, slot: int) -> bool:
+        """Move a top-level goal to insertion gap ``slot``; False if not top-level."""
+        ids = [goal.id for goal in self._goals]
+        if goal_id not in ids:
+            return False
+        index = ids.index(goal_id)
+        if not move_to(self._goals, index, slot):
+            return False
+        move_to(self._cards, index, slot)
+        previous = None
+        for card in self._cards:
+            self._list.reorder_child_after(card, previous)
+            previous = card
+        self.schedule_save()
+        return True
 
     def _tick(self) -> bool:
         now = self._clock()

@@ -12,6 +12,7 @@ from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
 
 from goal_tracker.dateparse import Edge  # noqa: E402
 from goal_tracker.model import Goal, TimeState, new_subtask  # noqa: E402
+from goal_tracker.order import move_to  # noqa: E402
 from goal_tracker.timefmt import (  # noqa: E402
     format_duration,
     format_duration_coarse,
@@ -20,6 +21,7 @@ from goal_tracker.timefmt import (  # noqa: E402
     remaining_text,
 )
 from goal_tracker.widgets.datetime_button import DateTimeButton  # noqa: E402
+from goal_tracker.widgets.reorder import attach_drag_source, attach_drop_target  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -116,6 +118,7 @@ class GoalCard(Gtk.Box):
         self._grip = Gtk.Image.new_from_icon_name("list-drag-handle-symbolic")
         self._grip.add_css_class("grip")
         self._grip.set_tooltip_text("Drag to reorder")
+        attach_drag_source(self._grip, self, self.goal.id)
         header.append(self._grip)
 
         self._name = Gtk.Entry(text=self.goal.name, hexpand=True, has_frame=False)
@@ -232,6 +235,9 @@ class GoalCard(Gtk.Box):
 
         self._subtasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._subtasks_box.add_css_class("subtasks")
+        self._subtask_drop_target = attach_drop_target(
+            self._subtasks_box, lambda: list(self._subtask_cards), self.move_subtask
+        )
         self._subtasks_revealer = Gtk.Revealer(child=self._subtasks_box)
         self._subtasks_revealer.set_reveal_child(_EXPANDED.get(self.goal.id, True))
         self.append(self._subtasks_revealer)
@@ -287,6 +293,25 @@ class GoalCard(Gtk.Box):
         card._name.grab_focus()
         card._name.select_region(0, -1)
         return GLib.SOURCE_REMOVE
+
+    def move_subtask(self, goal_id: str, slot: int) -> bool:
+        """Move one of this card's own subtasks to insertion gap ``slot``.
+
+        Returns False (and changes nothing) for an id that is not one of its
+        subtasks; True otherwise, emitting ``edited`` if the order changed.
+        """
+        ids = [sub.id for sub in self.goal.subtasks]
+        if goal_id not in ids:
+            return False
+        index = ids.index(goal_id)
+        if move_to(self.goal.subtasks, index, slot):
+            move_to(self._subtask_cards, index, slot)
+            previous = None
+            for card in self._subtask_cards:
+                self._subtasks_box.reorder_child_after(card, previous)
+                previous = card
+            self.emit("edited")
+        return True
 
     def restore_subtask(self, sub: Goal, index: int) -> None:
         """Re-insert a deleted subtask (for undo)."""
