@@ -51,6 +51,14 @@ def test_parse_when_rejects(bad, now):
     assert parse_when(bad, now, END) is None
 
 
+@pytest.mark.parametrize("bad", [
+    "+99999999d", "+9999999999h", "+9999y", "in 99999999 days", "+" + "9" * 5000 + "d",
+    "+999999w", "+999999m",
+])
+def test_parse_when_huge_numbers_return_none(bad, now):
+    assert parse_when(bad, now, END) is None
+
+
 def test_add_months_clamps():
     assert add_months(D(2027,1,31,12,0), 1) == D(2027,2,28,12,0)
     assert add_months(D(2028,1,31,12,0), 1) == D(2028,2,29,12,0)

@@ -28,8 +28,8 @@ _DATE_FORMS = [
     ("weekday", re.compile(rf"(?P<wd>{_WD}){_REST}")),
     ("today", re.compile(rf"today{_REST}")),
     ("tomorrow", re.compile(rf"(?:tomorrow|tmr){_REST}")),
-    ("plus", re.compile(rf"\+(?P<n>\d+)(?P<u>[dwmyh]){_REST}")),
-    ("in", re.compile(rf"in\s+(?P<n>\d+)\s*(?P<u>day|week|month|year|hour)s?{_REST}")),
+    ("plus", re.compile(rf"\+(?P<n>\d{{1,6}})(?P<u>[dwmyh]){_REST}")),
+    ("in", re.compile(rf"in\s+(?P<n>\d{{1,6}})\s*(?P<u>day|week|month|year|hour)s?{_REST}")),
     ("dmy", re.compile(rf"(?P<d>\d{{1,2}})\.(?P<m>\d{{1,2}})\.(?P<y>\d{{4}}){_REST}")),
     ("ymd", re.compile(rf"(?P<y>\d{{4}})-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}}){_REST}")),
     ("dm", re.compile(rf"(?P<d>\d{{1,2}})\.(?P<m>\d{{1,2}}){_REST}")),
@@ -118,6 +118,13 @@ def _date_part(kind: str, m: re.Match, now: datetime, edge: Edge) -> datetime | 
 
 
 def parse_when(text: str, now: datetime, edge: Edge) -> datetime | None:
+    try:
+        return _parse_when(text, now, edge)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _parse_when(text: str, now: datetime, edge: Edge) -> datetime | None:
     text = text.strip().lower()
     if not text:
         return None
