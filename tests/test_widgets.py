@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timedelta
 
 import gi
@@ -69,6 +70,21 @@ def test_spin_changes_apply_without_feedback():
     button.set_value(datetime(2026, 12, 21, 9, 15, tzinfo=NOW.tzinfo))
     assert (button._hour.get_value_as_int(), button._minute.get_value_as_int()) == (9, 15)
     assert len(fired) == 1
+
+
+def test_copy_button_sets_clipboard():
+    from gi.repository import GLib
+
+    button, _ = make(Edge.END, datetime(2026, 11, 8, 23, 59, 59, tzinfo=NOW.tzinfo))
+    button._copy_btn.emit("clicked")
+    result = []
+    clipboard = button.get_clipboard()
+    clipboard.read_text_async(None, lambda cb, res: result.append(cb.read_text_finish(res)))
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + 2
+    while not result and time.monotonic() < deadline:
+        ctx.iteration(False)
+    assert result == ["08.11.2026"]
 
 
 def test_set_error_toggles_class():

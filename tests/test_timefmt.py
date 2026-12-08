@@ -1,7 +1,8 @@
 from datetime import datetime
 
-from goal_tracker.dateparse import Edge
+from goal_tracker.dateparse import Edge, parse_when
 from goal_tracker.timefmt import (
+    format_copy,
     format_duration,
     format_duration_coarse,
     format_number,
@@ -72,3 +73,23 @@ def test_format_point_shows_other_times():
 def test_format_point_year_only_when_different():
     now = datetime(2026, 12, 8, 10, 0)
     assert format_point(datetime(2027, 1, 1, 9, 30), now, Edge.START) == "Fri 1 Jan 2027 09:30"
+
+
+def test_format_copy(now):
+    def d(*a):
+        return datetime(*a, tzinfo=now.tzinfo)
+
+    assert format_copy(d(2026, 11, 8, 15, 49), Edge.END) == "08.11.2026 15:49"
+    assert format_copy(d(2026, 11, 8, 23, 59, 59), Edge.END) == "08.11.2026"
+    assert format_copy(d(2026, 11, 8, 0, 0), Edge.START) == "08.11.2026"
+    assert format_copy(d(2026, 11, 8, 0, 0), Edge.END) == "08.11.2026 00:00"
+
+
+def test_format_copy_round_trips(now):
+    tz = now.tzinfo
+    for dt, edge in [
+        (datetime(2027, 1, 5, 23, 59, 59, tzinfo=tz), Edge.END),
+        (datetime(2027, 1, 5, 18, 30, tzinfo=tz), Edge.END),
+        (datetime(2027, 1, 5, 0, 0, tzinfo=tz), Edge.START),
+    ]:
+        assert parse_when(format_copy(dt, edge), now, edge) == dt

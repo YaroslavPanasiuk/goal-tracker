@@ -71,9 +71,20 @@ def format_range(start: datetime, end: datetime, now: datetime) -> str:
     return f"{left} – {right}"
 
 
+def _time_hidden(dt: datetime, edge: Edge) -> bool:
+    hidden = (0, 0) if edge is Edge.START else (23, 59)
+    return (dt.hour, dt.minute) == hidden
+
+
 def format_point(dt: datetime, now: datetime, edge: Edge) -> str:
     text = _date(dt, dt.year != now.year)
-    hidden = (0, 0) if edge is Edge.START else (23, 59)
-    if (dt.hour, dt.minute) == hidden:
+    if _time_hidden(dt, edge):
         return text
     return f"{text} {dt:%H:%M}"
+
+
+def format_copy(dt: datetime, edge: Edge) -> str:
+    """Numeric, parseable date for the clipboard; the time is omitted when implied by the edge."""
+    if _time_hidden(dt, edge):
+        return f"{dt:%d.%m.%Y}"
+    return f"{dt:%d.%m.%Y %H:%M}"

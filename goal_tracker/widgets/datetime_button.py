@@ -9,7 +9,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, GObject, Gtk  # noqa: E402
 
 from goal_tracker.dateparse import Edge, parse_when, presets  # noqa: E402
-from goal_tracker.timefmt import format_point  # noqa: E402
+from goal_tracker.timefmt import format_copy, format_point  # noqa: E402
 
 
 def _now() -> datetime:
@@ -73,6 +73,11 @@ class DateTimeButton(Gtk.MenuButton):
         quick = Gtk.Button(label="Now" if edge is Edge.START else "End of day")
         quick.connect("clicked", self._on_quick)
         row.append(quick)
+        self._copy_btn = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text="Copy date")
+        self._copy_btn.set_hexpand(True)
+        self._copy_btn.set_halign(Gtk.Align.END)
+        self._copy_btn.connect("clicked", self._on_copy)
+        row.append(self._copy_btn)
         box.append(row)
 
         self._rebuild_presets()
@@ -87,6 +92,11 @@ class DateTimeButton(Gtk.MenuButton):
         """Set the value without emitting value-changed."""
         self._value = dt
         self._refresh()
+
+    def copy_to_clipboard(self) -> str:
+        text = format_copy(self._value, self._edge)
+        self.get_clipboard().set(text)
+        return text
 
     def set_error(self, error: bool) -> None:
         if error:
@@ -179,3 +189,12 @@ class DateTimeButton(Gtk.MenuButton):
             self._apply(self._clock())
         else:
             self._apply(self._value.replace(hour=23, minute=59, second=59, microsecond=0))
+
+    def _on_copy(self, button) -> None:
+        self.copy_to_clipboard()
+        button.set_tooltip_text("Copied")
+        GLib.timeout_add_seconds(2, self._reset_copy_tooltip)
+
+    def _reset_copy_tooltip(self) -> bool:
+        self._copy_btn.set_tooltip_text("Copy date")
+        return GLib.SOURCE_REMOVE
