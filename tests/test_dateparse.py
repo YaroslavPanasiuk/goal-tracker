@@ -93,6 +93,10 @@ def kyiv(monkeypatch):
 
     monkeypatch.setenv("TZ", "Europe/Kyiv")
     time.tzset()
+    if datetime(2026, 7, 1).astimezone().utcoffset() != timedelta(hours=3):
+        monkeypatch.undo()
+        time.tzset()
+        pytest.skip("tzdata for Europe/Kyiv not available")
     yield
     monkeypatch.undo()
     time.tzset()
