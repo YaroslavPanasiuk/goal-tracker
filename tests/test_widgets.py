@@ -227,8 +227,8 @@ def _type(spin, text):
         if ch in ".,":
             assert keys[0].emit("key-pressed", Gdk.KEY_period, 0, 0)
         else:
-            spin.get_delegate().insert_text(ch, spin.get_delegate().get_position())
-        spin.get_delegate().set_position(-1)
+            d = spin.get_delegate()
+            d.set_position(d.insert_text(ch, d.get_position()))  # like real typing
 
 
 def test_fractional_values_survive_comma_locale(comma_locale):
@@ -266,3 +266,33 @@ def _check_c_locale():
     _type(card._progress_spin, "3,5")
     card._progress_spin.update()
     assert card.goal.progress == 3.5
+
+
+def test_separator_key_advances_cursor_so_next_digit_follows(comma_locale):
+    from gi.repository import Gdk, Gtk
+
+    card, _ = make_card()
+    spin = card._progress_spin
+    keys = [c for c in spin.observe_controllers() if isinstance(c, Gtk.EventControllerKey)][0]
+    for key in (Gdk.KEY_period, Gdk.KEY_comma):
+        spin.set_text("")
+        d = spin.get_delegate()
+        d.set_position(d.insert_text("2", 0))
+        assert keys.emit("key-pressed", key, 0, 0)
+        assert d.get_position() == 2
+        d.set_position(d.insert_text("5", d.get_position()))
+        assert spin.get_text() == "2,5"
+        spin.update()
+        assert card.goal.progress == 2.5
+
+
+def test_separator_key_replaces_selection(comma_locale):
+    from gi.repository import Gdk, Gtk
+
+    card, _ = make_card()
+    spin = card._progress_spin
+    keys = [c for c in spin.observe_controllers() if isinstance(c, Gtk.EventControllerKey)][0]
+    spin.set_text("12")
+    spin.get_delegate().select_region(0, 2)
+    assert keys.emit("key-pressed", Gdk.KEY_period, 0, 0)
+    assert spin.get_text() == ","

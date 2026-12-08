@@ -54,7 +54,8 @@ def _on_spin_key(_controller, keyval, _keycode, _state, spin: Gtk.SpinButton) ->
         return False
     text = spin.get_delegate()
     text.delete_selection()
-    text.insert_text(_decimal_point(), text.get_position())
+    pos = text.insert_text(_decimal_point(), text.get_position())
+    text.set_position(pos)
     return True
 
 
