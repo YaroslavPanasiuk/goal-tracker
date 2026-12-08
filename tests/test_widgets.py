@@ -450,8 +450,10 @@ def test_subtask_drop_target_rejects_top_level_goal():
     card, fired = _card_with_subtasks()
     subs = list(card.goal.subtasks)
     target = card._subtask_drop_target
-    assert target.emit("drop", card.goal.id, 0.0, -100.0) is False
-    assert target.emit("drop", subs[2].id, 0.0, -100.0) is True
+    from goal_tracker.widgets.reorder import SubtaskRef
+
+    assert target.emit("drop", SubtaskRef(goal_id=card.goal.id), 0.0, -100.0) is False
+    assert target.emit("drop", SubtaskRef(goal_id=subs[2].id), 0.0, -100.0) is True
     assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
 
 
@@ -473,8 +475,11 @@ def test_drag_prepare_stores_point_and_returns_content():
     assert source._press_point == (3.0, 4.0)
     from gi.repository import GObject
 
+    from goal_tracker.widgets.reorder import GoalRef
+
     assert content is source.get_content()
-    assert content.ref_formats().contain_gtype(GObject.TYPE_STRING)
+    assert content.ref_formats().contain_gtype(GoalRef.__gtype__)
+    assert not content.ref_formats().contain_gtype(GObject.TYPE_STRING)
 
 
 def test_drag_begin_sets_icon_and_dragging_class_end_clears():
@@ -491,3 +496,65 @@ def test_drag_begin_sets_icon_and_dragging_class_end_clears():
     reorder._begin_drag(source, card._grip, card, (2.0, 5.0))
     assert card.has_css_class("dragging")
     assert reorder._hotspot(card._grip, card, (2.0, 5.0)) >= (2, 5)
+
+
+def _drop_gtypes(widget):
+    from gi.repository import Gtk
+
+    controllers = widget.observe_controllers()
+    out = []
+    for i in range(controllers.get_n_items()):
+        item = controllers.get_item(i)
+        if isinstance(item, Gtk.DropTarget):
+            out.extend(item.get_gtypes() or [])
+    return out
+
+
+def _all_drop_gtypes(widget):
+    out = list(_drop_gtypes(widget))
+    for child in _descendants(widget):
+        out.extend(_drop_gtypes(child))
+    return out
+
+
+def test_drop_payloads_are_private_types_not_strings():
+    from gi.repository import GObject
+
+    from goal_tracker.widgets.reorder import GoalRef, SubtaskRef
+
+    card, _ = _card_with_subtasks(1)
+    assert _drop_gtypes(card._subtasks_box) == [SubtaskRef.__gtype__]
+    for source, ref in ((card, GoalRef), (card._subtask_cards[0], SubtaskRef)):
+        content = _drag_source(source._grip).get_content()
+        formats = content.ref_formats()
+        assert formats.contain_gtype(ref.__gtype__)
+        assert not formats.contain_gtype(GObject.TYPE_STRING)
+    # Text widgets (entries, spins) accept strings; none of them accepts our refs.
+    text_types = set()
+    for widget in (card._name, card._progress_spin, card._target_spin):
+        text_types.update(_all_drop_gtypes(widget))
+    assert GObject.TYPE_STRING in text_types
+    assert GoalRef.__gtype__ not in text_types and SubtaskRef.__gtype__ not in text_types
+
+
+def test_goal_ref_is_not_accepted_by_subtask_box():
+    from goal_tracker.widgets.reorder import GoalRef, SubtaskRef
+
+    card, fired = _card_with_subtasks()
+    subs = list(card.goal.subtasks)
+    target = card._subtask_drop_target
+    assert not target.get_formats().contain_gtype(GoalRef.__gtype__)
+    # Even if a goal ref were delivered, the handler rejects it.
+    assert target.emit("drop", GoalRef(goal_id=subs[2].id), 0.0, -100.0) is False
+    assert card.goal.subtasks == subs and fired == []
+    assert target.emit("drop", SubtaskRef(goal_id=subs[2].id), 0.0, -100.0) is True
+    assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
+
+
+def test_empty_subtask_revealer_hidden():
+    card, _ = make_card()
+    assert not card._subtasks_revealer.get_visible()
+    card._add_subtask()
+    assert card._subtasks_revealer.get_visible()
+    card._subtask_cards[0].emit("delete-requested")
+    assert not card._subtasks_revealer.get_visible()

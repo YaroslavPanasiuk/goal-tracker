@@ -116,6 +116,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.connect("notify::default-width", lambda *_: self.schedule_save())
         self.connect("notify::default-height", lambda *_: self.schedule_save())
         self._tick_source = GLib.timeout_add_seconds(1, self._tick)
+        self._map_handler = self.connect("map", self._on_first_map)
 
     # -- helpers ------------------------------------------------------------
     def _show_warning(self, text: str) -> None:
@@ -150,6 +151,19 @@ class MainWindow(Gtk.ApplicationWindow):
             previous = card
         self.schedule_save()
         return True
+
+    def _on_first_map(self, _window) -> None:
+        self.disconnect(self._map_handler)
+        GLib.idle_add(self._clear_initial_focus)
+
+    def _clear_initial_focus(self) -> bool:
+        """Undo GTK's initial focus, which selects the whole first title."""
+        focus = self.get_focus()
+        entry = focus.get_ancestor(Gtk.Entry) if focus is not None else None
+        if entry is not None and any(entry is card._name for card in self._cards):
+            entry.select_region(0, 0)
+            self.set_focus(None)
+        return GLib.SOURCE_REMOVE
 
     def _tick(self) -> bool:
         now = self._clock()
@@ -190,8 +204,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def add_goal(self) -> None:
         goal = new_goal(self._clock())
         self._goals.append(goal)
-        self._add_card(goal)
+        card = self._add_card(goal)
         self.schedule_save()
+        GLib.idle_add(GoalCard._focus_name, card)
 
     def _show_undo(self, goal: Goal, parent: GoalCard | None, index: int) -> None:
         self._undo = (goal, parent, index)

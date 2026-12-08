@@ -13,6 +13,30 @@ from goal_tracker.order import insertion_slot  # noqa: E402
 _INDICATORS = ("drop-above", "drop-below")
 
 
+class _CardRef(GObject.Object):
+    """Drag payload naming one card's goal.
+
+    Payloads are private GTypes rather than strings: text widgets (whose drop
+    targets accept strings) then never take a card drag, and each list accepts
+    only its own kind, so goal and subtask drags never land on the wrong list.
+    """
+
+    __gtype_name__ = "GoalTrackerCardRef"
+    goal_id = GObject.Property(type=str, default="")
+
+
+class GoalRef(_CardRef):
+    """A dragged top-level goal; only the window's goal list accepts it."""
+
+    __gtype_name__ = "GoalTrackerGoalRef"
+
+
+class SubtaskRef(_CardRef):
+    """A dragged subtask; only subtask boxes accept it."""
+
+    __gtype_name__ = "GoalTrackerSubtaskRef"
+
+
 def _hotspot(grip: Gtk.Widget, card: Gtk.Widget, point: tuple[float, float]) -> tuple[int, int]:
     """Map a press point in ``grip`` coordinates to ``card`` coordinates."""
     ok, mapped = grip.compute_point(card, Graphene.Point().init(*point))
@@ -28,10 +52,12 @@ def _begin_drag(
     card.add_css_class("dragging")
 
 
-def attach_drag_source(grip: Gtk.Widget, card: Gtk.Widget, goal_id: str) -> Gtk.DragSource:
-    """Make ``grip`` the only handle that drags ``card`` (carrying ``goal_id``)."""
+def attach_drag_source(
+    grip: Gtk.Widget, card: Gtk.Widget, goal_id: str, ref_type: type[_CardRef] = GoalRef
+) -> Gtk.DragSource:
+    """Make ``grip`` the only handle that drags ``card`` (as a ``ref_type`` for ``goal_id``)."""
     source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-    content = Gdk.ContentProvider.new_for_value(goal_id)
+    content = Gdk.ContentProvider.new_for_value(ref_type(goal_id=goal_id))
     source.set_content(content)
     # Gtk.DragSource has no start point getter; remember where the press was.
     source._press_point = (0.0, 0.0)
@@ -69,9 +95,13 @@ def attach_drop_target(
     box: Gtk.Box,
     cards: Callable[[], list[Gtk.Widget]],
     move: Callable[[str, int], bool],
+    ref_type: type[_CardRef] = GoalRef,
 ) -> Gtk.DropTarget:
-    """Accept a dragged goal id on ``box``; ``move(goal_id, slot)`` decides."""
-    target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+    """Accept dragged ``ref_type`` payloads (exactly that type) on ``box``.
+
+    ``move(goal_id, slot)`` decides; returning False rejects the drop.
+    """
+    target = Gtk.DropTarget.new(ref_type.__gtype__, Gdk.DragAction.MOVE)
 
     def on_motion(_t, _x, y) -> Gdk.DragAction:
         current = cards()
@@ -87,9 +117,9 @@ def attach_drop_target(
     def on_drop(_t, value, _x, y) -> bool:
         current = cards()
         _clear(current)
-        if not isinstance(value, str):
+        if type(value) is not ref_type:
             return False
-        return bool(move(value, _slot(box, current, y)))
+        return bool(move(value.goal_id, _slot(box, current, y)))
 
     target.connect("motion", on_motion)
     target.connect("leave", lambda _t: _clear(cards()))

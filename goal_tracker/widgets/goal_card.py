@@ -21,7 +21,12 @@ from goal_tracker.timefmt import (  # noqa: E402
     remaining_text,
 )
 from goal_tracker.widgets.datetime_button import DateTimeButton  # noqa: E402
-from goal_tracker.widgets.reorder import attach_drag_source, attach_drop_target  # noqa: E402
+from goal_tracker.widgets.reorder import (  # noqa: E402
+    GoalRef,
+    SubtaskRef,
+    attach_drag_source,
+    attach_drop_target,
+)
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +123,8 @@ class GoalCard(Gtk.Box):
         self._grip = Gtk.Image.new_from_icon_name("list-drag-handle-symbolic")
         self._grip.add_css_class("grip")
         self._grip.set_tooltip_text("Drag to reorder")
-        attach_drag_source(self._grip, self, self.goal.id)
+        ref_type = SubtaskRef if self._is_subtask else GoalRef
+        attach_drag_source(self._grip, self, self.goal.id, ref_type)
         header.append(self._grip)
 
         self._name = Gtk.Entry(text=self.goal.name, hexpand=True, has_frame=False)
@@ -236,7 +242,7 @@ class GoalCard(Gtk.Box):
         self._subtasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._subtasks_box.add_css_class("subtasks")
         self._subtask_drop_target = attach_drop_target(
-            self._subtasks_box, lambda: list(self._subtask_cards), self.move_subtask
+            self._subtasks_box, lambda: list(self._subtask_cards), self.move_subtask, SubtaskRef
         )
         self._subtasks_revealer = Gtk.Revealer(child=self._subtasks_box)
         self._subtasks_revealer.set_reveal_child(_EXPANDED.get(self.goal.id, True))
@@ -266,6 +272,8 @@ class GoalCard(Gtk.Box):
         noun = "subtask" if count == 1 else "subtasks"
         self._subtasks_toggle.set_label(f"{count} {noun} {'▾' if expanded else '▸'}")
         self._subtasks_toggle.set_visible(count > 0)
+        # An empty revealer still adds a spacing gap at the bottom of the card.
+        self._subtasks_revealer.set_visible(count > 0)
         self._sync_spins()
         self.refresh(self._clock())
 

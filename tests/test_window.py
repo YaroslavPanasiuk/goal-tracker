@@ -139,7 +139,45 @@ def test_move_goal_rejects_subtask_id(tmp_path, saves):
 def test_drop_target_on_list_moves_goal(tmp_path, saves):
     win = make(tmp_path, goals=3)
     goals = list(win._goals)
+    from goal_tracker.widgets.reorder import GoalRef, SubtaskRef
+
     target = win._drop_target
-    assert target.emit("drop", goals[2].id, 0.0, -100.0) is True
+    assert target.get_gtypes() == [GoalRef.__gtype__]
+    assert target.emit("drop", GoalRef(goal_id=goals[2].id), 0.0, -100.0) is True
     assert win._goals == [goals[2], goals[0], goals[1]]
-    assert target.emit("drop", "no-such-id", 0.0, -100.0) is False
+    assert target.emit("drop", GoalRef(goal_id="no-such-id"), 0.0, -100.0) is False
+    # a subtask payload is never accepted by the goal list
+    assert target.emit("drop", SubtaskRef(goal_id=goals[0].id), 0.0, -100.0) is False
+    assert win._goals == [goals[2], goals[0], goals[1]]
+
+
+def _title_focused(win, card):
+    from gi.repository import Gtk
+
+    focus = win.get_focus()  # the entry's inner GtkText holds focus
+    return focus is not None and focus.get_ancestor(Gtk.Entry) is card._name
+
+
+def test_startup_has_no_selected_title(tmp_path, saves):
+    win = make(tmp_path, goals=3)
+    win.present()
+    spin(500)
+    try:
+        for card in win._cards:
+            assert card._name.get_selection_bounds() == ()
+            assert not _title_focused(win, card)
+    finally:
+        win.close()
+
+
+def test_new_goal_focuses_and_selects_its_title(tmp_path, saves):
+    win = make(tmp_path, goals=1)
+    win.present()
+    spin(300)
+    try:
+        win.add_goal()
+        spin(300)
+        assert _title_focused(win, win._cards[-1])
+        assert win._cards[-1]._name.get_selection_bounds()
+    finally:
+        win.close()
