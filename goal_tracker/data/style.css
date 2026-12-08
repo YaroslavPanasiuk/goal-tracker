@@ -1,0 +1,159 @@
+/* goal-tracker-style: 2 */
+
+window.goal-tracker {
+    background: @background;
+    color: @foreground;
+}
+
+.goal-card {
+    border: 2px dashed @color3;
+    border-radius: 10px;
+    padding: 15px;
+    margin: 8px 15px;
+    background-color: @background;
+    background-image: linear-gradient(135deg, @color4a, @color5a, @color6a);
+}
+
+.subtasks {
+    margin-top: 6px;
+}
+
+.subtask-card {
+    margin-left: 24px;
+    border: 1px dashed @color3;
+    border-radius: 8px;
+    padding: 8px;
+    background-color: alpha(@color4, 0.12);
+    background-image: none;
+}
+
+.goal-title {
+    font-size: 1.4em;
+    font-weight: bold;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.goal-title selection {
+    background-color: @color1;
+    color: @background;
+}
+
+.meta-label {
+    font-size: 0.8em;
+    font-style: italic;
+    padding: 0px 5px;
+    border-radius: 6px;
+    font-family: monospace;
+    color: @cursor;
+}
+
+entry {
+    border: 1px solid @background;
+    border-radius: 5px;
+    padding: 3px;
+    background-color: shade(@background, 1.1);
+    color: @foreground;
+}
+
+entry:focus-within {
+    outline: none;
+    box-shadow: 0 0 5px @color1;
+    border-color: @color1;
+}
+
+entry selection {
+    background-color: @color1;
+    color: @background;
+}
+
+.date-chip {
+    border-radius: 6px;
+    padding: 0px 6px;
+    font-size: 0.8em;
+    font-style: italic;
+    font-family: monospace;
+    color: @cursor;
+    background: transparent;
+    box-shadow: none;
+}
+
+.date-chip:hover {
+    border-bottom: 1px solid @cursor;
+}
+
+progressbar.bar-progress,
+progressbar.bar-time {
+    margin: 0px;
+    padding: 0px;
+}
+
+progressbar.bar-progress > trough,
+progressbar.bar-time > trough {
+    min-height: 6px;
+    background-color: alpha(@color0, 0.5);
+    border: none;
+    box-shadow: none;
+}
+
+progressbar.bar-progress > trough,
+progressbar.bar-progress > trough > progress {
+    min-height: 6px;
+    border-radius: 6px 6px 0px 0px;
+}
+
+progressbar.bar-time > trough,
+progressbar.bar-time > trough > progress {
+    min-height: 6px;
+    border-radius: 0px 0px 6px 6px;
+}
+
+progressbar.bar-progress > trough > progress {
+    background-color: @color2;
+    background-image: linear-gradient(135deg, @color2, @color5);
+    border: none;
+}
+
+progressbar.bar-time > trough > progress {
+    background-color: @color1;
+    background-image: linear-gradient(135deg, @color1, @color9);
+    border: none;
+}
+
+button.delete-button {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    color: @color1;
+    font-size: 1.4em;
+}
+
+button.delete-button:hover {
+    background: alpha(@color1, 0.2);
+}
+
+button.add-goal {
+    background: transparent;
+    background-image: linear-gradient(135deg, @color4, @color5, @color6);
+    border: none;
+    border-radius: 20px;
+    color: @background;
+    font-size: 1.8em;
+}
+
+button.add-goal:hover {
+    background-image: linear-gradient(135deg, @color3, @color4, @color5);
+}
+
+.error {
+    color: @color1;
+    border-color: @color1;
+}
+
+.undo-bar {
+    background-color: alpha(@color0, 0.9);
+    color: @foreground;
+    border: 1px solid @color3;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
