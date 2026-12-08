@@ -1,0 +1,238 @@
+"""Main window: card list, debounced saving, undo, shortcuts."""
+
+import logging
+from collections.abc import Callable
+from datetime import datetime
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
+
+from goal_tracker import storage  # noqa: E402
+from goal_tracker.model import Goal, new_goal  # noqa: E402
+from goal_tracker.widgets.goal_card import GoalCard  # noqa: E402
+
+log = logging.getLogger("goal_tracker")
+
+SAVE_DELAY_MS = 500
+UNDO_SECONDS = 6
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+class MainWindow(Gtk.ApplicationWindow):
+    def __init__(
+        self,
+        app: Gtk.Application,
+        load_result: storage.LoadResult,
+        data_path=None,
+        clock: Callable[[], datetime] = _now,
+    ) -> None:
+        w, h = load_result.window or (900, 700)
+        super().__init__(application=app, title="Goal Tracker", default_width=w, default_height=h)
+        self.add_css_class("goal-tracker")
+        self._clock = clock
+        self._data_path = data_path or storage.data_path()
+        self._goals = load_result.goals
+        self._safe_to_save = load_result.safe_to_save
+        self._unsafe_logged = False
+        self._save_source = 0
+        self._tick_source = 0
+        self._undo_source = 0
+        self._undo: tuple[Goal, GoalCard | None, int] | None = None
+        self._cards: list[GoalCard] = []
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_child(root)
+
+        # warning bar
+        self._warning_label = Gtk.Label(wrap=True, xalign=0, hexpand=True)
+        dismiss = Gtk.Button(label="Dismiss")
+        dismiss.connect("clicked", lambda _b: self._warning_revealer.set_reveal_child(False))
+        wbox = Gtk.Box(spacing=8)
+        wbox.add_css_class("warning-bar")
+        wbox.append(self._warning_label)
+        wbox.append(dismiss)
+        self._warning_revealer = Gtk.Revealer(child=wbox)
+        root.append(self._warning_revealer)
+        if load_result.warning:
+            self._show_warning(load_result.warning)
+
+        # cards
+        self._list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self._list.set_margin_top(12)
+        self._list.set_margin_bottom(12)
+        self._list.set_margin_start(12)
+        self._list.set_margin_end(12)
+        scroller = Gtk.ScrolledWindow(vexpand=True, child=self._list)
+        root.append(scroller)
+        for goal in self._goals:
+            self._add_card(goal)
+
+        # new goal button
+        add = Gtk.Button()
+        add.add_css_class("add-goal")
+        add_box = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        add_box.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
+        add_box.append(Gtk.Label(label="New goal"))
+        add.set_child(add_box)
+        add.set_action_name("win.new-goal")
+        add.set_margin_start(12)
+        add.set_margin_end(12)
+        add.set_margin_bottom(12)
+        root.append(add)
+
+        # undo bar
+        self._undo_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
+        undo_btn = Gtk.Button(label="Undo")
+        undo_btn.set_action_name("win.undo")
+        ubox = Gtk.Box(spacing=8)
+        ubox.add_css_class("undo-bar")
+        ubox.append(self._undo_label)
+        ubox.append(undo_btn)
+        self._undo_revealer = Gtk.Revealer(child=ubox)
+        root.append(self._undo_revealer)
+
+        # actions
+        act_new = Gio.SimpleAction.new("new-goal", None)
+        act_new.connect("activate", lambda *_: self.add_goal())
+        self.add_action(act_new)
+        act_undo = Gio.SimpleAction.new("undo", None)
+        act_undo.connect("activate", lambda *_: self.undo())
+        self.add_action(act_undo)
+
+        self.connect("notify::default-width", lambda *_: self.schedule_save())
+        self.connect("notify::default-height", lambda *_: self.schedule_save())
+        self._tick_source = GLib.timeout_add_seconds(1, self._tick)
+
+    # -- helpers ------------------------------------------------------------
+    def _show_warning(self, text: str) -> None:
+        self._warning_label.set_text(text)
+        self._warning_revealer.set_reveal_child(True)
+
+    def _add_card(self, goal: Goal, index: int | None = None) -> GoalCard:
+        card = GoalCard(goal, clock=self._clock)
+        card.connect("edited", lambda _c: self.schedule_save())
+        card.connect("delete-requested", self._on_delete_requested)
+        card.connect("move-requested", self._on_move_requested)
+        card.connect("subtask-deleted", self._on_subtask_deleted)
+        if index is None or index >= len(self._cards):
+            self._list.append(card)
+            self._cards.append(card)
+        else:
+            self._list.insert_child_after(card, self._cards[index - 1] if index > 0 else None)
+            self._cards.insert(index, card)
+        return card
+
+    def _tick(self) -> bool:
+        now = self._clock()
+        for card in self._cards:
+            card.refresh(now)
+        return GLib.SOURCE_CONTINUE
+
+    # -- saving -------------------------------------------------------------
+    def schedule_save(self) -> None:
+        if not self._safe_to_save:
+            self._log_unsafe()
+            return
+        if self._save_source:
+            GLib.source_remove(self._save_source)
+        self._save_source = GLib.timeout_add(SAVE_DELAY_MS, self._do_scheduled_save)
+
+    def _do_scheduled_save(self) -> bool:
+        self._save_source = 0
+        self._save_now()
+        return GLib.SOURCE_REMOVE
+
+    def _log_unsafe(self) -> None:
+        if not self._unsafe_logged:
+            self._unsafe_logged = True
+            log.warning("not saving: existing data could not be read safely")
+
+    def _save_now(self) -> None:
+        if not self._safe_to_save:
+            self._log_unsafe()
+            return
+        try:
+            storage.save(self._data_path, self._goals, tuple(self.get_default_size()))
+        except OSError as exc:
+            log.error("save failed: %s", exc)
+            self._show_warning(f"Could not save your goals: {exc}")
+
+    # -- add / delete / move / undo ------------------------------------------
+    def add_goal(self) -> None:
+        goal = new_goal(self._clock())
+        self._goals.append(goal)
+        self._add_card(goal)
+        self.schedule_save()
+
+    def _show_undo(self, goal: Goal, parent: GoalCard | None, index: int) -> None:
+        self._undo = (goal, parent, index)
+        self._undo_label.set_text(f'Deleted "{goal.name}"')
+        self._undo_revealer.set_reveal_child(True)
+        self._cancel_undo_timer()
+        self._undo_source = GLib.timeout_add_seconds(UNDO_SECONDS, self._hide_undo)
+
+    def _cancel_undo_timer(self) -> None:
+        if self._undo_source:
+            GLib.source_remove(self._undo_source)
+            self._undo_source = 0
+
+    def _hide_undo(self) -> bool:
+        self._undo_source = 0
+        self._undo = None
+        self._undo_revealer.set_reveal_child(False)
+        return GLib.SOURCE_REMOVE
+
+    def _on_delete_requested(self, card: GoalCard) -> None:
+        index = self._cards.index(card)
+        goal = self._goals.pop(index)
+        self._cards.pop(index)
+        self._list.remove(card)
+        self._show_undo(goal, None, index)
+        self.schedule_save()
+
+    def _on_subtask_deleted(self, parent: GoalCard, child: GoalCard, index: int) -> None:
+        self._show_undo(child.goal, parent, index)
+
+    def _on_move_requested(self, card: GoalCard, direction: int) -> None:
+        index = self._cards.index(card)
+        new = index + direction
+        if not 0 <= new < len(self._cards):
+            return
+        for items in (self._goals, self._cards):
+            items[index], items[new] = items[new], items[index]
+        previous = None
+        for c in self._cards:
+            self._list.reorder_child_after(c, previous)
+            previous = c
+        self.schedule_save()
+
+    def undo(self) -> None:
+        if self._undo is None or not self._undo_revealer.get_reveal_child():
+            return
+        goal, parent, index = self._undo
+        self._cancel_undo_timer()
+        self._hide_undo()
+        if parent is None:
+            index = min(index, len(self._goals))
+            self._goals.insert(index, goal)
+            self._add_card(goal, index)
+        elif parent in self._cards:
+            parent.restore_subtask(goal, index)
+        self.schedule_save()
+
+    # -- lifecycle ----------------------------------------------------------
+    def do_close_request(self) -> bool:
+        if self._tick_source:
+            GLib.source_remove(self._tick_source)
+            self._tick_source = 0
+        self._cancel_undo_timer()
+        if self._save_source:
+            GLib.source_remove(self._save_source)
+            self._save_source = 0
+        self._save_now()
+        return False
