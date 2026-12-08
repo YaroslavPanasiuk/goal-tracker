@@ -1,3 +1,8 @@
 ./result
 ./venv
 __pycache__
+result
+*.egg-info
+.pytest_cache
+.ruff_cache
+tasks.json

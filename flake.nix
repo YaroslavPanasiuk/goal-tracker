@@ -78,7 +78,10 @@
           buildInputs = [
             python
             python.pkgs.pygobject3
-            pkgs.gtk3
+            python.pkgs.pytest
+            python.pkgs.setuptools
+            pkgs.ruff
+            pkgs.gtk4
             pkgs.gobject-introspection
             pkgs.gdk-pixbuf
             pkgs.pango
