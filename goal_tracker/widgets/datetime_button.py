@@ -170,7 +170,9 @@ class DateTimeButton(Gtk.MenuButton):
         hour, minute = self._hour.get_value_as_int(), self._minute.get_value_as_int()
         if (hour, minute) == (self._value.hour, self._value.minute):
             return
-        self._apply(self._value.replace(hour=hour, minute=minute, second=0, microsecond=0))
+        # An end time reads as "to the end of that minute"; a start time as its first second.
+        second = 59 if self._edge is Edge.END and minute == 59 else 0
+        self._apply(self._value.replace(hour=hour, minute=minute, second=second, microsecond=0))
 
     def _on_quick(self, _button) -> None:
         if self._edge is Edge.START:

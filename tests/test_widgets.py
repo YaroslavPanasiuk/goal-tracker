@@ -188,3 +188,81 @@ def test_subtask_move_reorders_in_parent():
     card._subtask_cards[0].emit("move-requested", 1)
     assert card.goal.subtasks[1] is first
     assert [c.goal for c in card._subtask_cards] == card.goal.subtasks
+
+
+def test_end_spin_edit_keeps_end_of_minute_seconds():
+    button, _ = make(value=datetime(2026, 12, 20, 23, 59, 59, tzinfo=NOW.tzinfo))
+    button._hour.set_value(22)
+    assert (button.value.hour, button.value.minute, button.value.second) == (22, 59, 59)
+    button._minute.set_value(30)
+    assert (button.value.minute, button.value.second) == (30, 0)
+
+
+def test_start_spin_edit_uses_zero_seconds():
+    button, _ = make(Edge.START, datetime(2026, 12, 20, 0, 0, tzinfo=NOW.tzinfo))
+    button._minute.set_value(59)
+    assert button.value.second == 0
+
+
+@pytest.fixture
+def comma_locale():
+    import locale
+
+    old = locale.setlocale(locale.LC_NUMERIC)
+    try:
+        locale.setlocale(locale.LC_NUMERIC, "uk_UA.UTF-8")
+    except locale.Error:
+        pytest.skip("uk_UA.UTF-8 locale not available")
+    yield
+    locale.setlocale(locale.LC_NUMERIC, old)
+
+
+def _type(spin, text):
+    from gi.repository import Gdk, Gtk
+
+    spin.set_text("")
+    spin.get_delegate().set_position(0)
+    keys = [c for c in spin.observe_controllers() if isinstance(c, Gtk.EventControllerKey)]
+    for ch in text:
+        if ch in ".,":
+            assert keys[0].emit("key-pressed", Gdk.KEY_period, 0, 0)
+        else:
+            spin.get_delegate().insert_text(ch, spin.get_delegate().get_position())
+        spin.get_delegate().set_position(-1)
+
+
+def test_fractional_values_survive_comma_locale(comma_locale):
+    card, fired = make_card(make_goal(progress=2.5, target=10.25))
+    assert card._progress_spin.get_text() == "2,5"
+    assert card._target_spin.get_text() == "10,25"
+    card._progress_spin.update()
+    assert card.goal.progress == 2.5
+    assert fired == []
+
+
+def test_typing_dot_or_comma_gives_same_value_in_comma_locale(comma_locale):
+    card, _ = make_card()
+    for text in ("2.5", "2,5"):
+        _type(card._progress_spin, text)
+        card._progress_spin.update()
+        assert card.goal.progress == 2.5, text
+        assert card._progress_spin.get_text() == "2,5"
+
+
+def test_fractional_values_in_c_locale():
+    import locale
+
+    old = locale.setlocale(locale.LC_NUMERIC)
+    locale.setlocale(locale.LC_NUMERIC, "C")
+    try:
+        _check_c_locale()
+    finally:
+        locale.setlocale(locale.LC_NUMERIC, old)
+
+
+def _check_c_locale():
+    card, _ = make_card(make_goal(progress=2.5))
+    assert card._progress_spin.get_text() == "2.5"
+    _type(card._progress_spin, "3,5")
+    card._progress_spin.update()
+    assert card.goal.progress == 3.5

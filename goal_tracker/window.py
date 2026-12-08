@@ -7,7 +7,7 @@ from datetime import datetime
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
 from goal_tracker import storage  # noqa: E402
 from goal_tracker.model import Goal, new_goal  # noqa: E402
@@ -86,7 +86,7 @@ class MainWindow(Gtk.ApplicationWindow):
         root.append(add)
 
         # undo bar
-        self._undo_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
+        self._undo_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         undo_btn = Gtk.Button(label="Undo")
         undo_btn.set_action_name("win.undo")
         ubox = Gtk.Box(spacing=8)
