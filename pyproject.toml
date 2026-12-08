@@ -12,7 +12,7 @@ dependencies = ["PyGObject>=3.50"]
 goal-tracker = "goal_tracker.__main__:main"
 
 [tool.setuptools]
-packages = ["goal_tracker"]
+packages = ["goal_tracker", "goal_tracker.widgets"]
 
 [tool.setuptools.package-data]
 goal_tracker = ["data/*.css"]

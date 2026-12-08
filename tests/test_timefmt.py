@@ -1,9 +1,11 @@
 from datetime import datetime
 
+from goal_tracker.dateparse import Edge
 from goal_tracker.timefmt import (
     format_duration,
     format_duration_coarse,
     format_number,
+    format_point,
     format_range,
     remaining_text,
 )
@@ -52,3 +54,21 @@ def test_format_range(now):
     )
     past = format_range(d(2025, 12, 8, 0, 0), d(2025, 12, 9, 23, 59), now)
     assert past == "Mon 8 Dec 2025 – Tue 9 Dec 2025"
+
+
+def test_format_point_hides_edge_times():
+    now = datetime(2026, 12, 8, 10, 0)
+    assert format_point(datetime(2026, 12, 11, 0, 0), now, Edge.START) == "Fri 11 Dec"
+    assert format_point(datetime(2026, 12, 11, 23, 59), now, Edge.END) == "Fri 11 Dec"
+
+
+def test_format_point_shows_other_times():
+    now = datetime(2026, 12, 8, 10, 0)
+    assert format_point(datetime(2026, 12, 11, 18, 0), now, Edge.END) == "Fri 11 Dec 18:00"
+    assert format_point(datetime(2026, 12, 11, 23, 59), now, Edge.START) == "Fri 11 Dec 23:59"
+    assert format_point(datetime(2026, 12, 11, 0, 0), now, Edge.END) == "Fri 11 Dec 00:00"
+
+
+def test_format_point_year_only_when_different():
+    now = datetime(2026, 12, 8, 10, 0)
+    assert format_point(datetime(2027, 1, 1, 9, 30), now, Edge.START) == "Fri 1 Jan 2027 09:30"

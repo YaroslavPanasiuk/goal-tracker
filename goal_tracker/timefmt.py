@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from goal_tracker.dateparse import Edge
+
 _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -67,3 +69,11 @@ def format_range(start: datetime, end: datetime, now: datetime) -> str:
     left = _date(start, with_year) + (f" {start_time}" if show_start_time else "")
     right = _date(end, with_year) + (f" {end_time}" if show_end_time else "")
     return f"{left} – {right}"
+
+
+def format_point(dt: datetime, now: datetime, edge: Edge) -> str:
+    text = _date(dt, dt.year != now.year)
+    hidden = (0, 0) if edge is Edge.START else (23, 59)
+    if (dt.hour, dt.minute) == hidden:
+        return text
+    return f"{text} {dt:%H:%M}"
