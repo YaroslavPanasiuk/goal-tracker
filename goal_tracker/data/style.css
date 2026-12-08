@@ -5,11 +5,12 @@ window.goal-tracker {
     color: @foreground;
 }
 
+/* -- cards ----------------------------------------------------------------- */
+
 .goal-card {
     border: 2px dashed @color3;
     border-radius: 10px;
     padding: 15px;
-    margin: 8px 15px;
     background-color: @background;
     background-image: linear-gradient(135deg, @color4a, @color5a, @color6a);
 }
@@ -20,67 +21,130 @@ window.goal-tracker {
 
 .subtask-card {
     margin-left: 24px;
-    border: 1px dashed @color3;
+    border: 1px dashed alpha(@color3, 0.6);
     border-radius: 8px;
-    padding: 8px;
-    background-color: alpha(@color4, 0.12);
+    padding: 8px 10px;
+    background-color: alpha(@background, 0.35);
     background-image: none;
 }
 
-.goal-title {
-    font-size: 1.4em;
-    font-weight: bold;
-    background-color: transparent;
-    box-shadow: none;
+.grip {
+    opacity: 0.35;
 }
 
-.goal-title selection {
-    background-color: @color1;
-    color: @background;
+.grip:hover {
+    opacity: 0.9;
 }
+
+/* -- title ----------------------------------------------------------------- */
+
+entry.goal-title {
+    font-size: 1.45em;
+    font-weight: bold;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    background-color: transparent;
+    background-image: none;
+    color: @foreground;
+    padding: 0px;
+}
+
+.subtask-card entry.goal-title {
+    font-size: 1.15em;
+}
+
+entry.goal-title:focus-within {
+    box-shadow: none;
+    outline: none;
+}
+
+entry.goal-title selection {
+    background-color: @color1;
+    color: shade(@background, 0.8);
+}
+
+/* -- header buttons -------------------------------------------------------- */
+
+button.delete-button {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: #ec1717;
+    min-width: 0px;
+    min-height: 0px;
+    padding: 2px;
+}
+
+button.delete-button:hover {
+    background: transparent;
+    color: #660000;
+}
+
+button.add-subtask {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: @cursor;
+    opacity: 0.6;
+    min-width: 0px;
+    min-height: 0px;
+    padding: 2px;
+}
+
+button.add-subtask:hover {
+    opacity: 1;
+}
+
+/* -- small labels ---------------------------------------------------------- */
 
 .meta-label {
     font-size: 0.8em;
     font-style: italic;
     padding: 0px 5px;
-    border-radius: 6px;
-    font-family: monospace;
-    color: @cursor;
 }
 
-entry {
-    border: 1px solid @background;
-    border-radius: 5px;
-    padding: 3px;
-    background-color: shade(@background, 1.1);
+menubutton.date-range > button {
+    font-size: 0.8em;
+    font-style: italic;
+    padding: 0px 5px;
+    min-height: 0px;
+    border: none;
+    border-radius: 0px;
+    box-shadow: none;
+    background: transparent;
     color: @foreground;
 }
 
-entry:focus-within {
-    outline: none;
-    box-shadow: 0 0 5px @color1;
-    border-color: @color1;
-}
-
-entry selection {
-    background-color: @color1;
-    color: @background;
-}
-
-.date-chip {
-    border-radius: 6px;
-    padding: 0px 6px;
-    font-size: 0.8em;
-    font-style: italic;
-    font-family: monospace;
-    color: @cursor;
-    background: transparent;
-    box-shadow: none;
-}
-
-.date-chip:hover {
+menubutton.date-range > button:hover {
     border-bottom: 1px solid @cursor;
 }
+
+menubutton.date-range.error > button {
+    color: @color1;
+}
+
+.mono {
+    font-family: monospace;
+    color: @cursor;
+}
+
+button.subtasks-toggle {
+    font-size: 0.85em;
+    font-style: italic;
+    padding: 0px 6px;
+    min-height: 0px;
+    color: @cursor;
+    opacity: 0.75;
+}
+
+button.subtasks-toggle:hover {
+    opacity: 1;
+}
+
+/* -- bars (fixed colours, not pywal) --------------------------------------- */
 
 progressbar.bar-progress,
 progressbar.bar-time {
@@ -91,7 +155,7 @@ progressbar.bar-time {
 progressbar.bar-progress > trough,
 progressbar.bar-time > trough {
     min-height: 6px;
-    background-color: alpha(@color0, 0.5);
+    background-color: alpha(@foreground, 0.25);
     border: none;
     box-shadow: none;
 }
@@ -99,58 +163,109 @@ progressbar.bar-time > trough {
 progressbar.bar-progress > trough,
 progressbar.bar-progress > trough > progress {
     min-height: 6px;
-    border-radius: 6px 6px 0px 0px;
+    border-radius: 6px 6px 0 0;
 }
 
 progressbar.bar-time > trough,
 progressbar.bar-time > trough > progress {
     min-height: 6px;
-    border-radius: 0px 0px 6px 6px;
+    border-radius: 0 0 6px 6px;
 }
 
 progressbar.bar-progress > trough > progress {
-    background-color: @color2;
-    background-image: linear-gradient(135deg, @color2, @color5);
     border: none;
+    background-color: #3dcd39;
+    background-image: linear-gradient(135deg, #0cea6a, #3dcd39, #8aea0c);
 }
 
 progressbar.bar-time > trough > progress {
-    background-color: @color1;
-    background-image: linear-gradient(135deg, @color1, @color9);
     border: none;
+    background-color: #c00d07;
+    background-image: linear-gradient(135deg, #bd420e, #ec1717, #ea043d);
 }
 
-button.delete-button {
-    background: transparent;
+/* -- spins and entries ----------------------------------------------------- */
+
+.compact-row spinbutton,
+.date-chip entry,
+popover entry {
+    border: 1px solid @background;
+    border-radius: 5px;
+    background-color: shade(@background, 1.1);
+    color: @foreground;
     box-shadow: none;
-    border: none;
-    color: @color1;
-    font-size: 1.4em;
 }
 
-button.delete-button:hover {
-    background: alpha(@color1, 0.2);
+.compact-row spinbutton:focus-within {
+    outline: none;
+    box-shadow: 0 0 5px @color1;
+    border-color: @color1;
 }
+
+.compact-row spinbutton selection,
+popover entry selection {
+    background-color: @color1;
+    color: @background;
+}
+
+spinbutton button.up {
+    background-color: shade(@color1, 1.1);
+    background-image: none;
+    color: @cursor;
+    border: none;
+    box-shadow: none;
+}
+
+spinbutton button.down {
+    background-color: shade(@color1, 0.9);
+    background-image: none;
+    color: @cursor;
+    border: none;
+    box-shadow: none;
+}
+
+spinbutton button:hover {
+    background-image: linear-gradient(135deg, shade(@color5, 1.1), shade(@color6, 1.1), @color4);
+    color: @background;
+}
+
+/* -- date picker ----------------------------------------------------------- */
+
+.date-chip > button {
+    font-size: 0.9em;
+    font-family: monospace;
+    color: @cursor;
+}
+
+.date-chip.error > button,
+.error {
+    color: @color1;
+    border-color: @color1;
+}
+
+/* -- window ---------------------------------------------------------------- */
 
 button.add-goal {
     background: transparent;
     background-image: linear-gradient(135deg, @color4, @color5, @color6);
     border: none;
     border-radius: 20px;
+    box-shadow: none;
     color: @background;
-    font-size: 1.8em;
+    padding: 4px 18px;
+    min-height: 0px;
+}
+
+button.add-goal image {
+    -gtk-icon-size: 1.6em;
 }
 
 button.add-goal:hover {
     background-image: linear-gradient(135deg, @color3, @color4, @color5);
 }
 
-.error {
-    color: @color1;
-    border-color: @color1;
-}
-
-.undo-bar {
+.undo-bar,
+.warning-bar {
     background-color: alpha(@color0, 0.9);
     color: @foreground;
     border: 1px solid @color3;

@@ -157,11 +157,92 @@ def test_deleting_last_subtask_reshows_spins():
     assert not card._average_label.get_visible()
 
 
-def test_subtask_card_has_no_add_subtask_action():
-    parent, _ = make_card()
-    assert parent._actions.lookup_action("add-subtask") is not None
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()
+
+
+def test_header_has_no_menu():
+    from gi.repository import Gtk
+
+    card, _ = make_card()
+    menus = [
+        w
+        for w in _descendants(card)
+        if isinstance(w, Gtk.MenuButton) and not isinstance(w, DateTimeButton)
+    ]
+    assert menus == [card._range_btn]
+    # GTK4 has no Gtk.Widget.get_action_group; activation fails without a "card" group.
+    for name in ("card.delete", "card.move-up", "card.add-subtask"):
+        assert not card.activate_action(name, None)
+
+
+def test_add_subtask_button_only_on_top_level():
+    parent, fired = make_card()
+    assert parent._add_sub_btn is not None
+    parent._add_sub_btn.emit("clicked")
+    assert len(parent.goal.subtasks) == 1
+    assert len(parent._subtask_cards) == 1
+    assert fired
     sub, _ = make_card(make_goal(id="s"), is_subtask=True)
-    assert sub._actions.lookup_action("add-subtask") is None
+    assert sub._add_sub_btn is None
+
+
+def test_delete_button_emits_delete_requested():
+    card, _ = make_card()
+    deleted = []
+    card.connect("delete-requested", lambda _c: deleted.append(1))
+    card._delete_btn.emit("clicked")
+    assert deleted == [1]
+
+
+def test_range_label_and_nested_picker():
+    from goal_tracker.timefmt import format_range
+
+    card, fired = make_card()
+    before = card.goal.end
+    preset = card._end_btn._presets_box.get_child_at_index(1).get_child()
+    preset.emit("clicked")
+    assert card.goal.end != before
+    assert card._range_btn.get_label() == format_range(card.goal.start, card.goal.end, NOW)
+    assert fired
+
+
+def test_invalid_range_marks_range_button():
+    card, _ = make_card(make_goal(end=NOW - timedelta(days=2), start=NOW - timedelta(days=1)))
+    assert card._range_btn.has_css_class("error")
+    assert card._range_btn.get_tooltip_text() == "End is before start"
+    assert card._start_btn.has_css_class("error")
+    assert card._end_btn.has_css_class("error")
+    card._end_btn.set_value(NOW + timedelta(days=1))
+    card._end_btn.emit("value-changed")
+    assert not card._range_btn.has_css_class("error")
+    assert not card._start_btn.has_css_class("error")
+
+
+def test_average_label_for_parent():
+    card, _ = make_card()
+    assert not card._average_label.get_visible()
+    assert not card._subtasks_toggle.get_visible()
+    card._add_subtask()
+    card._add_subtask()
+    assert card._average_label.get_visible()
+    assert card._average_label.get_text() == "Average of 2 subtasks"
+    assert not card._progress_spin.get_visible()
+    assert card._subtasks_toggle.get_visible()
+    assert card._subtasks_toggle.get_label().startswith("2 subtasks")
+
+
+def test_subtasks_toggle_collapses():
+    card, _ = make_card()
+    card._add_subtask()
+    assert card._subtasks_revealer.get_reveal_child()
+    card._subtasks_toggle.emit("clicked")
+    assert not card._subtasks_revealer.get_reveal_child()
+    assert card._subtasks_toggle.get_label() == "1 subtask ▸"
 
 
 def test_invalid_range_shows_error():
@@ -184,26 +265,11 @@ def test_large_fractional_target():
     assert card.goal.target == 250000.5
 
 
-def test_name_entry_sets_model_and_move_delete_signals():
+def test_name_entry_sets_model():
     card, fired = make_card()
     card._name.set_text("Renamed")
     assert card.goal.name == "Renamed"
     assert fired
-    moves = []
-    card.connect("move-requested", lambda _c, d: moves.append(d))
-    card._actions.lookup_action("move-up").activate(None)
-    card._actions.lookup_action("move-down").activate(None)
-    assert moves == [-1, 1]
-
-
-def test_subtask_move_reorders_in_parent():
-    card, _ = make_card()
-    card._add_subtask()
-    card._add_subtask()
-    first = card.goal.subtasks[0]
-    card._subtask_cards[0].emit("move-requested", 1)
-    assert card.goal.subtasks[1] is first
-    assert [c.goal for c in card._subtask_cards] == card.goal.subtasks
 
 
 def test_end_spin_edit_keeps_end_of_minute_seconds():

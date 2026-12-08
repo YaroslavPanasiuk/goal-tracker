@@ -67,7 +67,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self._list.set_margin_bottom(12)
         self._list.set_margin_start(12)
         self._list.set_margin_end(12)
-        scroller = Gtk.ScrolledWindow(vexpand=True, child=self._list)
+        scroller = Gtk.ScrolledWindow(
+            vexpand=True, child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER
+        )
         root.append(scroller)
         for goal in self._goals:
             self._add_card(goal)
@@ -118,7 +120,6 @@ class MainWindow(Gtk.ApplicationWindow):
         card = GoalCard(goal, clock=self._clock)
         card.connect("edited", lambda _c: self.schedule_save())
         card.connect("delete-requested", self._on_delete_requested)
-        card.connect("move-requested", self._on_move_requested)
         card.connect("subtask-deleted", self._on_subtask_deleted)
         if index is None or index >= len(self._cards):
             self._list.append(card)
@@ -163,7 +164,7 @@ class MainWindow(Gtk.ApplicationWindow):
             log.error("save failed: %s", exc)
             self._show_warning(f"Could not save your goals: {exc}")
 
-    # -- add / delete / move / undo ------------------------------------------
+    # -- add / delete / undo ------------------------------------------
     def add_goal(self) -> None:
         goal = new_goal(self._clock())
         self._goals.append(goal)
@@ -200,19 +201,6 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_subtask_deleted(self, parent: GoalCard, child: GoalCard, index: int) -> None:
         self._show_undo(child.goal, parent, index)
-
-    def _on_move_requested(self, card: GoalCard, direction: int) -> None:
-        index = self._cards.index(card)
-        new = index + direction
-        if not 0 <= new < len(self._cards):
-            return
-        for items in (self._goals, self._cards):
-            items[index], items[new] = items[new], items[index]
-        previous = None
-        for c in self._cards:
-            self._list.reorder_child_after(c, previous)
-            previous = c
-        self.schedule_save()
 
     def undo(self) -> None:
         if self._undo is None or not self._undo_revealer.get_reveal_child():

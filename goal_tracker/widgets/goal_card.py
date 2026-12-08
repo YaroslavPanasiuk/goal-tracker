@@ -8,7 +8,7 @@ from datetime import datetime
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
 
 from goal_tracker.dateparse import Edge  # noqa: E402
 from goal_tracker.model import Goal, TimeState, new_subtask  # noqa: E402
@@ -16,13 +16,14 @@ from goal_tracker.timefmt import (  # noqa: E402
     format_duration,
     format_duration_coarse,
     format_number,
+    format_range,
     remaining_text,
 )
 from goal_tracker.widgets.datetime_button import DateTimeButton  # noqa: E402
 
 log = logging.getLogger(__name__)
 
-# Expander state per goal id; lives for the process only.
+# Subtask list expanded state per goal id; lives for the process only.
 _EXPANDED: dict[str, bool] = {}
 
 
@@ -33,6 +34,12 @@ def _now() -> datetime:
 def _meta_label(text: str = "", xalign: float = 0) -> Gtk.Label:
     label = Gtk.Label(label=text, xalign=xalign)
     label.add_css_class("meta-label")
+    return label
+
+
+def _mono_label(text: str = "", xalign: float = 0) -> Gtk.Label:
+    label = Gtk.Label(label=text, xalign=xalign)
+    label.add_css_class("mono")
     return label
 
 
@@ -61,7 +68,7 @@ def _on_spin_key(_controller, keyval, _keycode, _state, spin: Gtk.SpinButton) ->
 
 def _spin() -> Gtk.SpinButton:
     adjustment = Gtk.Adjustment(value=0, lower=0, upper=1e12, step_increment=1, page_increment=10)
-    spin = Gtk.SpinButton(adjustment=adjustment, digits=2)
+    spin = Gtk.SpinButton(adjustment=adjustment, digits=2, width_chars=5)
     spin.set_numeric(True)
     spin.connect("output", lambda s: s.set_text(_spin_text(s.get_value())) or True)
     keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -75,7 +82,6 @@ class GoalCard(Gtk.Box):
     __gsignals__ = {
         "edited": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "delete-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
-        "move-requested": (GObject.SignalFlags.RUN_FIRST, None, (int,)),
         "subtask-deleted": (GObject.SignalFlags.RUN_FIRST, None, (GObject.TYPE_PYOBJECT, int)),
     }
 
@@ -91,12 +97,15 @@ class GoalCard(Gtk.Box):
         self._clock = clock
         self._syncing = False
         self._subtask_cards: list[GoalCard] = []
+        self._add_sub_btn: Gtk.Button | None = None
+        self._subtasks_toggle: Gtk.Button | None = None
         self.add_css_class("subtask-card" if is_subtask else "goal-card")
 
         self._build_header()
-        self._build_progress_row()
+        self._build_upper_labels()
         self._build_bars()
-        self._build_dates()
+        self._build_lower_labels()
+        self._build_compact_row()
         if not is_subtask:
             self._build_subtasks()
         self._sync_spins()
@@ -104,64 +113,43 @@ class GoalCard(Gtk.Box):
     # -- construction -----------------------------------------------------
     def _build_header(self) -> None:
         header = Gtk.Box(spacing=6)
-        self._name = Gtk.Entry(text=self.goal.name, hexpand=True)
+        self._grip = Gtk.Image.new_from_icon_name("list-drag-handle-symbolic")
+        self._grip.add_css_class("grip")
+        self._grip.set_tooltip_text("Drag to reorder")
+        header.append(self._grip)
+
+        self._name = Gtk.Entry(text=self.goal.name, hexpand=True, has_frame=False)
         self._name.add_css_class("goal-title")
         self._name.connect("changed", self._on_name_changed)
         header.append(self._name)
 
-        self._actions = Gio.SimpleActionGroup()
-        names = ["move-up", "move-down", "delete"]
         if not self._is_subtask:
-            names.insert(0, "add-subtask")
-        handlers = {
-            "add-subtask": lambda *_: self._add_subtask(),
-            "move-up": lambda *_: self.emit("move-requested", -1),
-            "move-down": lambda *_: self.emit("move-requested", 1),
-            "delete": lambda *_: self.emit("delete-requested"),
-        }
-        for name in names:
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", handlers[name])
-            self._actions.add_action(action)
-        self.insert_action_group("card", self._actions)
+            self._add_sub_btn = Gtk.Button(
+                icon_name="list-add-symbolic", tooltip_text="Add subtask"
+            )
+            self._add_sub_btn.add_css_class("add-subtask")
+            self._add_sub_btn.set_valign(Gtk.Align.CENTER)
+            self._add_sub_btn.connect("clicked", lambda _b: self._add_subtask())
+            header.append(self._add_sub_btn)
 
-        menu = Gio.Menu()
-        if not self._is_subtask:
-            menu.append("Add subtask", "card.add-subtask")
-        menu.append("Move up", "card.move-up")
-        menu.append("Move down", "card.move-down")
-        menu.append("Delete", "card.delete")
-        menu_btn = Gtk.MenuButton(
-            icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="More actions"
-        )
-        menu_btn.set_has_frame(False)
-        header.append(menu_btn)
-
-        delete_btn = Gtk.Button(
-            icon_name="user-trash-symbolic",
+        self._delete_btn = Gtk.Button(
+            icon_name="window-close-symbolic",
             tooltip_text="Delete subtask" if self._is_subtask else "Delete goal",
         )
-        delete_btn.add_css_class("delete-button")
-        delete_btn.connect("clicked", lambda _b: self.emit("delete-requested"))
-        header.append(delete_btn)
+        self._delete_btn.add_css_class("delete-button")
+        self._delete_btn.set_valign(Gtk.Align.CENTER)
+        self._delete_btn.connect("clicked", lambda _b: self.emit("delete-requested"))
+        header.append(self._delete_btn)
         self.append(header)
 
-    def _build_progress_row(self) -> None:
-        row = Gtk.Box(spacing=6)
-        self._progress_spin = _spin()
-        self._target_spin = _spin()
-        self._progress_spin.connect("value-changed", self._on_spin_changed)
-        self._target_spin.connect("value-changed", self._on_spin_changed)
-        self._spin_widgets = [
-            _meta_label("Progress"),
-            self._progress_spin,
-            _meta_label("of"),
-            self._target_spin,
-        ]
-        for widget in self._spin_widgets:
-            row.append(widget)
-        self._average_label = _meta_label()
-        row.append(self._average_label)
+    def _build_upper_labels(self) -> None:
+        self._percent_label = _meta_label()
+        self._schedule_label = _meta_label(xalign=0.5)
+        self._remaining_label = _meta_label(xalign=1)
+        row = Gtk.CenterBox()
+        row.set_start_widget(self._percent_label)
+        row.set_center_widget(self._schedule_label)
+        row.set_end_widget(self._remaining_label)
         self.append(row)
 
     def _build_bars(self) -> None:
@@ -174,41 +162,79 @@ class GoalCard(Gtk.Box):
         bars.append(self._time_bar)
         self.append(bars)
 
-        row = Gtk.Box(spacing=12)
-        self._percent_label = _meta_label()
-        self._remaining_label = _meta_label()
-        self._time_label = _meta_label()
-        self._schedule_label = _meta_label()
-        for label in (
-            self._percent_label,
-            self._remaining_label,
-            self._time_label,
-            self._schedule_label,
-        ):
-            row.append(label)
-        self.append(row)
+    def _build_lower_labels(self) -> None:
+        self._time_percent_label = _meta_label()
 
-    def _build_dates(self) -> None:
-        row = Gtk.Box(spacing=6)
         clock = self._clock
         self._start_btn = DateTimeButton(Edge.START, self.goal.start, clock=clock)
         self._end_btn = DateTimeButton(Edge.END, self.goal.end, clock=clock)
         self._start_btn.connect("value-changed", self._on_start_changed)
         self._end_btn.connect("value-changed", self._on_end_changed)
-        row.append(_meta_label("Start"))
-        row.append(self._start_btn)
-        row.append(_meta_label("End"))
-        row.append(self._end_btn)
+        grid = Gtk.Grid(row_spacing=6, column_spacing=6)
+        for row, (caption, button) in enumerate(
+            (("Start", self._start_btn), ("End", self._end_btn))
+        ):
+            grid.attach(Gtk.Label(label=caption, xalign=0), 0, row, 1, 1)
+            grid.attach(button, 1, row, 1, 1)
+        popover = Gtk.Popover(child=grid)
+
+        self._range_btn = Gtk.MenuButton(popover=popover)
+        self._range_btn.set_has_frame(False)
+        self._range_btn.add_css_class("date-range")
+
+        row = Gtk.CenterBox()
+        row.set_start_widget(self._time_percent_label)
+        row.set_end_widget(self._range_btn)
+        self.append(row)
+
+    def _build_compact_row(self) -> None:
+        self._progress_spin = _spin()
+        self._target_spin = _spin()
+        self._progress_spin.connect("value-changed", self._on_spin_changed)
+        self._target_spin.connect("value-changed", self._on_spin_changed)
+
+        progress_caption = _mono_label("Current progress:")
+        goal_caption = _mono_label("Goal:")
+        self._spin_widgets = [
+            progress_caption,
+            self._progress_spin,
+            goal_caption,
+            self._target_spin,
+        ]
+
+        progress_box = Gtk.Box(spacing=6)
+        progress_box.append(progress_caption)
+        progress_box.append(self._progress_spin)
+        self._average_label = _mono_label()
+        start = Gtk.Box(spacing=6)
+        start.append(progress_box)
+        start.append(self._average_label)
+
+        goal_box = Gtk.Box(spacing=6)
+        goal_box.append(goal_caption)
+        goal_box.append(self._target_spin)
+        self._spin_widgets += [progress_box, goal_box]
+
+        self._time_label = _mono_label(xalign=1)
+        self._time_label.set_hexpand(True)
+        row = Gtk.Box(spacing=18)
+        row.add_css_class("compact-row")
+        for widget in (start, goal_box, self._time_label):
+            row.append(widget)
         self.append(row)
 
     def _build_subtasks(self) -> None:
+        self._subtasks_toggle = Gtk.Button(halign=Gtk.Align.START)
+        self._subtasks_toggle.set_has_frame(False)
+        self._subtasks_toggle.add_css_class("subtasks-toggle")
+        self._subtasks_toggle.connect("clicked", self._on_toggle_clicked)
+        self.append(self._subtasks_toggle)
+
         self._subtasks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._subtasks_box.add_css_class("subtasks")
-        self._expander = Gtk.Expander()
-        self._expander.set_child(self._subtasks_box)
-        self._expander.set_expanded(_EXPANDED.get(self.goal.id, True))
-        self._expander.connect("notify::expanded", self._on_expanded)
-        self.append(self._expander)
+        self._subtasks_revealer = Gtk.Revealer(child=self._subtasks_box)
+        self._subtasks_revealer.set_reveal_child(_EXPANDED.get(self.goal.id, True))
+        self.append(self._subtasks_revealer)
         self._rebuild_subtasks()
 
     # -- subtasks ---------------------------------------------------------
@@ -216,7 +242,6 @@ class GoalCard(Gtk.Box):
         child = GoalCard(sub, is_subtask=True, clock=self._clock)
         child.connect("edited", self._on_child_edited)
         child.connect("delete-requested", self._on_child_delete)
-        child.connect("move-requested", self._on_child_move)
         return child
 
     def _rebuild_subtasks(self) -> None:
@@ -231,10 +256,20 @@ class GoalCard(Gtk.Box):
 
     def _update_subtask_state(self) -> None:
         count = len(self.goal.subtasks)
-        self._expander.set_label(f"Subtasks ({count})")
-        self._expander.set_visible(count > 0)
+        expanded = self._subtasks_revealer.get_reveal_child()
+        noun = "subtask" if count == 1 else "subtasks"
+        self._subtasks_toggle.set_label(f"{count} {noun} {'▾' if expanded else '▸'}")
+        self._subtasks_toggle.set_visible(count > 0)
         self._sync_spins()
         self.refresh(self._clock())
+
+    def _set_expanded(self, expanded: bool) -> None:
+        _EXPANDED[self.goal.id] = expanded
+        self._subtasks_revealer.set_reveal_child(expanded)
+
+    def _on_toggle_clicked(self, _button) -> None:
+        self._set_expanded(not self._subtasks_revealer.get_reveal_child())
+        self._update_subtask_state()
 
     def _add_subtask(self) -> None:
         sub = new_subtask(self.goal)
@@ -242,7 +277,7 @@ class GoalCard(Gtk.Box):
         card = self._make_child(sub)
         self._subtask_cards.append(card)
         self._subtasks_box.append(card)
-        self._expander.set_expanded(True)
+        self._set_expanded(True)
         self._update_subtask_state()
         self.emit("edited")
         GLib.idle_add(self._focus_name, card)
@@ -271,22 +306,6 @@ class GoalCard(Gtk.Box):
         self._update_subtask_state()
         self.emit("subtask-deleted", child, index)
         self.emit("edited")
-
-    def _on_child_move(self, child: "GoalCard", direction: int) -> None:
-        index = self._subtask_cards.index(child)
-        new = index + direction
-        if not 0 <= new < len(self._subtask_cards):
-            return
-        for items in (self.goal.subtasks, self._subtask_cards):
-            items[index], items[new] = items[new], items[index]
-        previous = None
-        for card in self._subtask_cards:
-            self._subtasks_box.reorder_child_after(card, previous)
-            previous = card
-        self.emit("edited")
-
-    def _on_expanded(self, expander, _pspec) -> None:
-        _EXPANDED[self.goal.id] = expander.get_expanded()
 
     # -- model -> UI ------------------------------------------------------
     def _sync_spins(self) -> None:
@@ -318,7 +337,9 @@ class GoalCard(Gtk.Box):
         self._remaining_label.set_text(remaining_text(goal.progress, goal.target))
 
         state = goal.time_state(now)
-        self._time_bar.set_fraction(goal.time_fraction(now))
+        time_fraction = goal.time_fraction(now)
+        self._time_bar.set_fraction(time_fraction)
+        self._time_percent_label.set_text(f"{time_fraction * 100:.0f}%")
         invalid = state is TimeState.INVALID
         if invalid:
             text = "End is before start"
@@ -329,17 +350,20 @@ class GoalCard(Gtk.Box):
         else:
             text = "Ended"
         self._time_label.set_text(text)
-        if invalid:
-            self._time_label.add_css_class("error")
-        else:
-            self._time_label.remove_css_class("error")
+        self._range_btn.set_label(format_range(goal.start, goal.end, now))
+        for widget in (self._time_label, self._range_btn):
+            if invalid:
+                widget.add_css_class("error")
+            else:
+                widget.remove_css_class("error")
+        self._range_btn.set_tooltip_text("End is before start" if invalid else "Set start and end")
 
         delta = goal.schedule_delta(now)
         coarse = None if delta is None else format_duration_coarse(delta)
         if coarse is None or coarse == "0s":
             self._schedule_label.set_visible(False)
         else:
-            word = "Ahead by" if delta > 0 else "Behind by"
+            word = "Ahead of schedule by" if delta > 0 else "Behind schedule by"
             self._schedule_label.set_text(f"{word} {coarse}")
             self._schedule_label.set_visible(True)
 
