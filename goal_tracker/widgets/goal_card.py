@@ -298,19 +298,21 @@ class GoalCard(Gtk.Box):
         """Move one of this card's own subtasks to insertion gap ``slot``.
 
         Returns False (and changes nothing) for an id that is not one of its
-        subtasks; True otherwise, emitting ``edited`` if the order changed.
+        subtasks or a no-op slot; otherwise reorders, emits ``edited`` and
+        returns True.
         """
         ids = [sub.id for sub in self.goal.subtasks]
         if goal_id not in ids:
             return False
         index = ids.index(goal_id)
-        if move_to(self.goal.subtasks, index, slot):
-            move_to(self._subtask_cards, index, slot)
-            previous = None
-            for card in self._subtask_cards:
-                self._subtasks_box.reorder_child_after(card, previous)
-                previous = card
-            self.emit("edited")
+        if not move_to(self.goal.subtasks, index, slot):
+            return False
+        move_to(self._subtask_cards, index, slot)
+        previous = None
+        for card in self._subtask_cards:
+            self._subtasks_box.reorder_child_after(card, previous)
+            previous = card
+        self.emit("edited")
         return True
 
     def restore_subtask(self, sub: Goal, index: int) -> None:

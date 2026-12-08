@@ -13,22 +13,35 @@ from goal_tracker.order import insertion_slot  # noqa: E402
 _INDICATORS = ("drop-above", "drop-below")
 
 
+def _hotspot(grip: Gtk.Widget, card: Gtk.Widget, point: tuple[float, float]) -> tuple[int, int]:
+    """Map a press point in ``grip`` coordinates to ``card`` coordinates."""
+    ok, mapped = grip.compute_point(card, Graphene.Point().init(*point))
+    return (int(mapped.x), int(mapped.y)) if ok else (0, 0)
+
+
+def _begin_drag(
+    source: Gtk.DragSource, grip: Gtk.Widget, card: Gtk.Widget, point: tuple[float, float]
+) -> None:
+    """Use a snapshot of ``card`` as the drag icon and dim the card while dragging."""
+    hot_x, hot_y = _hotspot(grip, card, point)
+    source.set_icon(Gtk.WidgetPaintable.new(card), hot_x, hot_y)
+    card.add_css_class("dragging")
+
+
 def attach_drag_source(grip: Gtk.Widget, card: Gtk.Widget, goal_id: str) -> Gtk.DragSource:
     """Make ``grip`` the only handle that drags ``card`` (carrying ``goal_id``)."""
     source = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-    source.set_content(Gdk.ContentProvider.new_for_value(goal_id))
+    content = Gdk.ContentProvider.new_for_value(goal_id)
+    source.set_content(content)
+    # Gtk.DragSource has no start point getter; remember where the press was.
+    source._press_point = (0.0, 0.0)
 
-    def on_begin(src: Gtk.DragSource, _drag) -> None:
-        ok, x, y = src.get_start_point()
-        hot_x = hot_y = 0
-        if ok:
-            ok, point = grip.compute_point(card, Graphene.Point().init(x, y))
-            if ok:
-                hot_x, hot_y = int(point.x), int(point.y)
-        src.set_icon(Gtk.WidgetPaintable.new(card), hot_x, hot_y)
-        card.add_css_class("dragging")
+    def on_prepare(src: Gtk.DragSource, x: float, y: float) -> Gdk.ContentProvider:
+        src._press_point = (x, y)
+        return content
 
-    source.connect("drag-begin", on_begin)
+    source.connect("prepare", on_prepare)
+    source.connect("drag-begin", lambda src, _drag: _begin_drag(src, grip, card, src._press_point))
     source.connect("drag-end", lambda _s, _d, _del: card.remove_css_class("dragging"))
     grip.add_controller(source)
     grip.set_cursor(Gdk.Cursor.new_from_name("grab", None))

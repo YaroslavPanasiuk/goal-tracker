@@ -406,8 +406,9 @@ def test_move_subtask_reorders_and_rejects_foreign():
     assert card._subtask_cards == [cards[2], cards[0], cards[1]]
     assert _box_children(card._subtasks_box) == [cards[2], cards[0], cards[1]]
     assert len(fired) == 1
-    # no-op slot: own id is accepted (True) but nothing changes, no signal
-    assert card.move_subtask(subs[2].id, 1) is True
+    # no-op slots: nothing changes, no signal
+    assert card.move_subtask(subs[2].id, 0) is False
+    assert card.move_subtask(subs[2].id, 1) is False
     assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
     assert len(fired) == 1
     other, _ = _card_with_subtasks(1)
@@ -452,3 +453,41 @@ def test_subtask_drop_target_rejects_top_level_goal():
     assert target.emit("drop", card.goal.id, 0.0, -100.0) is False
     assert target.emit("drop", subs[2].id, 0.0, -100.0) is True
     assert card.goal.subtasks == [subs[2], subs[0], subs[1]]
+
+
+def _drag_source(widget):
+    from gi.repository import Gtk
+
+    controllers = widget.observe_controllers()
+    for i in range(controllers.get_n_items()):
+        item = controllers.get_item(i)
+        if isinstance(item, Gtk.DragSource):
+            return item
+    return None
+
+
+def test_drag_prepare_stores_point_and_returns_content():
+    card, _ = make_card()
+    source = _drag_source(card._grip)
+    content = source.emit("prepare", 3.0, 4.0)
+    assert source._press_point == (3.0, 4.0)
+    from gi.repository import GObject
+
+    assert content is source.get_content()
+    assert content.ref_formats().contain_gtype(GObject.TYPE_STRING)
+
+
+def test_drag_begin_sets_icon_and_dragging_class_end_clears():
+    from goal_tracker.widgets import reorder
+
+    card, _ = make_card()
+    source = _drag_source(card._grip)
+    source.emit("prepare", 2.0, 5.0)
+    source.emit("drag-begin", None)
+    assert card.has_css_class("dragging")
+    source.emit("drag-end", None, True)
+    assert not card.has_css_class("dragging")
+    # helper directly: hotspot maps grip coordinates into the card
+    reorder._begin_drag(source, card._grip, card, (2.0, 5.0))
+    assert card.has_css_class("dragging")
+    assert reorder._hotspot(card._grip, card, (2.0, 5.0)) >= (2, 5)
