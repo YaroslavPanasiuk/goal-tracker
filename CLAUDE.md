@@ -4,27 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-file GTK3 desktop app (Python + PyGObject) that tracks goals: each goal has a numeric progress/goal pair and a start/end datetime, and shows two progress bars (work done vs. time elapsed) plus how far ahead/behind schedule you are. Packaged with Nix; targets Linux with a pywal-themed desktop.
+A GTK4 desktop app (Python + PyGObject) that tracks goals: each goal has a progress/target pair and a start/end datetime, shows work-done vs. time-elapsed bars and schedule delta, and can have subtasks (parent progress is computed). Packaged with Nix; targets Linux with pywal theming.
 
 ## Commands
 
-There is no test suite, linter config, or build step beyond Nix.
-
 ```sh
-nix develop          # shell with python3, pygobject3, gtk3, gobject-introspection
-python main.py       # run from the repo root (see style.css note below)
-nix build            # build package into ./result
-nix run              # build and launch
+nix develop                  # python, pygobject3, gtk4, pytest, ruff
+python -m goal_tracker       # run (or the `goal-tracker` console script)
+pytest -m "not gui"          # pure tests; plain `pytest` also runs gui-marked tests (need a display)
+ruff check goal_tracker tests
+nix flake check              # runs the two above (non-gui) in the sandbox
+nix build / nix run          # package via buildPythonApplication + wrapGAppsHook4
 ```
 
-`setup.py` is stale (points at a nonexistent `goal_tracker` module) — `flake.nix` is the real packaging. The flake's `installPhase` copies `main.py` to `$out/bin/goal-tracker` and installs the `.desktop` file and icons; any new runtime file must be added there explicitly.
+Only git-tracked files are visible to `nix build`/`nix flake check`: `git add` new files first. The desktop file and icons are installed in `flake.nix` `postInstall` under the app id `io.github.YaroslavPanasiuk.GoalTracker`; new runtime data files need `package-data` in `pyproject.toml`.
 
 ## Architecture
 
-Everything lives in `main.py`, in one `ProgressBarWindow(Gtk.Window)` class:
+`goal_tracker/` package, entry point `__main__:main` -> `app.main`.
 
-- **`add_task`** builds the entire widget tree for one goal (name, progress/goal entries, date/time entries, two progress bars, labels) and wires signals. Per-task widgets are stored as a dict in `self.tasks`; there is no separate model layer — the `Gtk.Entry` texts *are* the state.
-- **Persistence**: every entry's `changed` signal calls `export_tasks_to_json()`, which rewrites `~/.config/goal-tracker/tasks.json` from the widgets. `load_tasks_from_json()` replays it through `add_task` at startup. All fields are stored as strings; dates are `%d.%m.%Y`, times `%H:%M:%S`. The repo's `tasks.json` is sample data and is not read by the app.
-- **Updates**: progress bar updates on entry change; the time bar and "Ahead/Behind schedule by" label refresh via a per-task `GLib.timeout_add(1000, ...)` callback (returns `True` to keep running). Parse failures (`ValueError`) reset the widgets to empty rather than erroring.
-- **Styling**: on first run, repo `style.css` is copied to `~/.config/goal-tracker/style.css` with `$VAR` env substitution (`string.Template.safe_substitute`) — it's read via a **relative path**, so first run must happen with CWD = repo root. After that, edits to the repo `style.css` don't affect an existing install; edit/delete the config copy. The CSS `@import`s `~/.cache/wal/gtk-theme.css` for pywal colors (`@background`, `@colorN`). `_watch_css` uses `Gio.FileMonitor`s on both files and debounces reloads (300 ms) so wallpaper changes re-theme live. Widgets are styled by `set_name(...)` IDs (e.g. `#main_task_box`, `#add_task_button`).
-- The date/time entry box per task is hidden by default (`main()` hides them after `show_all()`) and toggled by clicking the datetime label.
+- **Pure modules (no GTK, unit-tested):** `model.py` (Goal tree, progress/schedule maths), `timefmt.py` (labels), `dateparse.py` (`parse_when(text, now, Edge)` and `presets`), `storage.py` (versioned JSON load/save at `$XDG_CONFIG_HOME/goal-tracker/tasks.json`; migrates v1, quarantines corrupt files, writes `.v1-backup`/`.corrupt-*`/`.partial-*` copies).
+- **GTK:** `app.py` (Gtk.Application, actions), `window.py` (main window, load/save, undo), `theme.py` (`ThemeManager`: packaged `data/fallback-colors.css` + pywal `gtk-theme.css` + `data/style.css` or user override, live reload via file monitors; user CSS must start with `/* goal-tracker-style: 2 */`, otherwise it is moved to `style.css.gtk3-backup`), `widgets/goal_card.py`, `widgets/datetime_button.py`.
+- **Tests:** `tests/`; anything needing a display is marked `gui`.

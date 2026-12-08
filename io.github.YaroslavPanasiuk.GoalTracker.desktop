@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Goal Tracker
+Comment=Track progress toward goals against their deadlines
+Exec=goal-tracker
+Icon=io.github.YaroslavPanasiuk.GoalTracker
+Categories=Utility;GTK;
+Keywords=goal;progress;deadline;todo;
+StartupWMClass=io.github.YaroslavPanasiuk.GoalTracker
