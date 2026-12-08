@@ -1,5 +1,6 @@
 """GoalCard: the widget for one goal or subtask."""
 
+import locale
 import logging
 from collections.abc import Callable
 from datetime import datetime
@@ -7,7 +8,7 @@ from datetime import datetime
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from goal_tracker.dateparse import Edge  # noqa: E402
 from goal_tracker.model import Goal, TimeState, new_subtask  # noqa: E402
@@ -35,11 +36,36 @@ def _meta_label(text: str = "", xalign: float = 0) -> Gtk.Label:
     return label
 
 
+_DECIMAL_KEYS = (Gdk.KEY_period, Gdk.KEY_comma, Gdk.KEY_KP_Decimal, Gdk.KEY_KP_Separator)
+
+
+def _decimal_point() -> str:
+    return locale.localeconv()["decimal_point"] or "."
+
+
+def _spin_text(value: float) -> str:
+    """Spin text in the locale's own notation, which a numeric spin can parse back."""
+    return format_number(value).replace(".", _decimal_point())
+
+
+def _on_spin_key(_controller, keyval, _keycode, _state, spin: Gtk.SpinButton) -> bool:
+    # A numeric spin only accepts the locale separator; let '.' and ',' both type it.
+    if keyval not in _DECIMAL_KEYS:
+        return False
+    text = spin.get_delegate()
+    text.delete_selection()
+    text.insert_text(_decimal_point(), text.get_position())
+    return True
+
+
 def _spin() -> Gtk.SpinButton:
     adjustment = Gtk.Adjustment(value=0, lower=0, upper=1e12, step_increment=1, page_increment=10)
     spin = Gtk.SpinButton(adjustment=adjustment, digits=2)
     spin.set_numeric(True)
-    spin.connect("output", lambda s: s.set_text(format_number(s.get_value())) or True)
+    spin.connect("output", lambda s: s.set_text(_spin_text(s.get_value())) or True)
+    keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    keys.connect("key-pressed", _on_spin_key, spin)
+    spin.add_controller(keys)
     return spin
 
 
