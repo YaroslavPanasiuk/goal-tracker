@@ -34,7 +34,24 @@ _DATE_FORMS = [
     ("ymd", re.compile(rf"(?P<y>\d{{4}})-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}}){_REST}")),
     ("dm", re.compile(rf"(?P<d>\d{{1,2}})\.(?P<m>\d{{1,2}}){_REST}")),
 ]
+_HOURS = re.compile(r"(?:\+\d{1,6}h|in\s+\d{1,6}\s*hours?)")
 _TIME = re.compile(r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>am|pm)?")
+
+
+def relocalize(dt: datetime, now: datetime) -> datetime:
+    """Give a computed wall-clock time the local zone's UTC offset for that moment.
+
+    ``now + timedelta(days=7)`` keeps ``now``'s fixed offset, which is an hour off
+    across a DST change. When ``now`` is in the system zone, reinterpret the wall
+    time there. For any other ``now`` (a fixed-offset zone with a different name) this is a no-op.
+    """
+    if dt.tzinfo is None or now.tzinfo is None:
+        return dt
+    local = now.replace(tzinfo=None).astimezone()
+    # ``astimezone()`` yields a named fixed offset (e.g. EET); an unnamed one is a test/fixed zone.
+    if (local.utcoffset(), local.tzname()) != (now.utcoffset(), now.tzname()):
+        return dt
+    return dt.replace(tzinfo=None).astimezone()
 
 
 def add_months(dt: datetime, n: int) -> datetime:
@@ -119,7 +136,10 @@ def _date_part(kind: str, m: re.Match, now: datetime, edge: Edge) -> datetime | 
 
 def parse_when(text: str, now: datetime, edge: Edge) -> datetime | None:
     try:
-        return _parse_when(text, now, edge)
+        result = _parse_when(text, now, edge)
+        if result is None or _HOURS.fullmatch(text.strip().lower()):
+            return result  # "+Nh" is exact elapsed time: keep it as computed
+        return relocalize(result, now)
     except (OverflowError, ValueError):
         return None
 
@@ -161,15 +181,17 @@ def presets(now: datetime, edge: Edge) -> list[tuple[str, datetime]]:
     day = timedelta(days=1)
     if edge is Edge.START:
         to_monday = 7 - now.weekday()
-        return [
-            ("Now", now),
-            ("Today", midnight),
-            ("Tomorrow", midnight + day),
-            ("Next Monday", midnight + timedelta(days=to_monday)),
+        return [("Now", now)] + [
+            (label, relocalize(dt, now))
+            for label, dt in (
+                ("Today", midnight),
+                ("Tomorrow", midnight + day),
+                ("Next Monday", midnight + timedelta(days=to_monday)),
+            )
         ]
     end = (23, 59, 59)
     last_of_month = now.replace(day=calendar.monthrange(now.year, now.month)[1])
-    return [
+    items = [
         ("Today", _at(now, end)),
         ("Tomorrow", _at(now + day, end)),
         ("End of week", _at(now + timedelta(days=6 - now.weekday()), end)),
@@ -179,3 +201,4 @@ def presets(now: datetime, edge: Edge) -> list[tuple[str, datetime]]:
         ("In 3 months", _at(add_months(now, 3), end)),
         ("End of year", _at(now.replace(month=12, day=31), end)),
     ]
+    return [(label, relocalize(dt, now)) for label, dt in items]

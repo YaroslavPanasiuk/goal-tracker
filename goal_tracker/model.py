@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, auto
 
+from goal_tracker.dateparse import relocalize
+
 
 class TimeState(Enum):
     NOT_STARTED = auto()
@@ -75,7 +77,8 @@ class Goal:
 
 
 def default_end(now: datetime) -> datetime:
-    return (now + timedelta(days=7)).replace(hour=23, minute=59, second=59, microsecond=0)
+    end = (now + timedelta(days=7)).replace(hour=23, minute=59, second=59, microsecond=0)
+    return relocalize(end, now)
 
 
 def new_goal(now: datetime) -> Goal:

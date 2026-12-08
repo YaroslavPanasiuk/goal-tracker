@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -85,3 +85,42 @@ def test_start_presets(now):
         ("Tomorrow", D(2026,12,9,0,0)),
         ("Next Monday", D(2026,12,14,0,0)),
     ]
+
+
+@pytest.fixture
+def kyiv(monkeypatch):
+    import time
+
+    monkeypatch.setenv("TZ", "Europe/Kyiv")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_relocalize_across_dst_in_system_zone(kyiv):
+
+    from goal_tracker.dateparse import relocalize
+    from goal_tracker.model import default_end
+
+    now = datetime(2026, 3, 25, 10, 0).astimezone()  # EET, +02:00
+    assert now.utcoffset() == timedelta(hours=2)
+    end = default_end(now)  # 2026-04-01 23:59:59 is EEST
+    assert (end.month, end.day, end.hour) == (4, 1, 23)
+    assert end.utcoffset() == timedelta(hours=3)
+    parsed = parse_when("+7d", now, Edge.END)
+    assert parsed.utcoffset() == timedelta(hours=3) and parsed.hour == 23
+    assert dict(presets(now, Edge.END))["In 1 week"].utcoffset() == timedelta(hours=3)
+    # +Nh is exact elapsed time
+    assert parse_when("+24h", now, Edge.END) - now == timedelta(hours=24)
+    assert relocalize(now, now) == now
+
+
+def test_relocalize_is_noop_for_fixed_offset_now(kyiv, now):
+    from datetime import timezone
+
+    from goal_tracker.dateparse import relocalize
+
+    fixed = datetime(2026, 3, 25, 10, 0, tzinfo=timezone(timedelta(hours=5)))
+    later = fixed + timedelta(days=7)
+    assert relocalize(later, fixed) is later
