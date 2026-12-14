@@ -9,11 +9,11 @@ def _data(name):
 
 
 def test_build_css_order():
-    css = theme.build_css("FALLBACK", "PYWAL", "STYLE")
-    assert css.index("FALLBACK") < css.index("PYWAL") < css.index("STYLE")
+    css = theme.build_css("FALLBACK", "MATUGEN", "STYLE")
+    assert css.index("FALLBACK") < css.index("MATUGEN") < css.index("STYLE")
 
 
-def test_build_css_without_pywal():
+def test_build_css_without_matugen():
     css = theme.build_css("FALLBACK", None, "STYLE")
     assert "@import" not in css
     assert "FALLBACK" in css and "STYLE" in css
@@ -56,27 +56,27 @@ def test_read_css_sources_ignores_unmarked_user_css(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     (tmp_path / "cfg" / "goal-tracker").mkdir(parents=True)
     (tmp_path / "cfg" / "goal-tracker" / "style.css").write_text("OLDGTK3")
-    fallback, pywal, style = theme.read_css_sources()
-    assert pywal is None
+    fallback, matugen, style = theme.read_css_sources()
+    assert matugen is None
     assert "OLDGTK3" not in style
     assert style == _data("style.css")
     assert "@define-color" in fallback
 
 
-def test_read_css_sources_uses_marked_user_css_and_pywal(tmp_path, monkeypatch):
+def test_read_css_sources_uses_marked_user_css_and_matugen(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     (tmp_path / "cfg" / "goal-tracker").mkdir(parents=True)
     mine = theme.STYLE_MARKER + "\n.mine{}"
     (tmp_path / "cfg" / "goal-tracker" / "style.css").write_text(mine)
-    (tmp_path / "cache" / "wal").mkdir(parents=True)
-    (tmp_path / "cache" / "wal" / "gtk-theme.css").write_text("WAL")
-    assert theme.read_css_sources()[1:] == ("WAL", mine)
+    (tmp_path / "cache" / "matugen").mkdir(parents=True)
+    (tmp_path / "cache" / "matugen" / "gtk-theme.css").write_text("MATUGEN")
+    assert theme.read_css_sources()[1:] == ("MATUGEN", mine)
 
 
-def test_pywal_path_respects_xdg_cache(tmp_path, monkeypatch):
+def test_matugen_path_respects_xdg_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
-    assert theme.pywal_path() == tmp_path / "wal" / "gtk-theme.css"
+    assert theme.matugen_path() == tmp_path / "matugen" / "gtk-theme.css"
 
 
 def test_migrate_user_css_leaves_symlink_alone(tmp_path):

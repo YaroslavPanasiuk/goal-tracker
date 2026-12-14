@@ -3,7 +3,7 @@
 A small GTK4 desktop app for tracking goals against their deadlines. Each goal has a
 progress/target pair and a start and end date. It shows two bars (work done vs. time
 elapsed) and how far ahead or behind schedule you are. Goals can have subtasks. A parent's
-progress is computed from its subtasks. It follows your pywal colours and falls back to a
+progress is computed from its subtasks. It follows your Matugen colours and falls back to a
 built-in palette.
 
 <!-- screenshot: add docs/screenshot.png and link it here -->
@@ -37,7 +37,7 @@ ruff check goal_tracker tests
 - Safety copies next to it: `tasks.json.v1-backup` (made when an old-format file is migrated),
   `tasks.json.corrupt-*` (unreadable file set aside), `tasks.json.partial-*` (copy made when some
   goals in a file could not be loaded).
-- Colours: read from `$XDG_CACHE_HOME/wal/gtk-theme.css` (pywal), reloaded live when it changes.
+- Colours: read from `$XDG_CACHE_HOME/matugen/gtk-theme.css` (Matugen), reloaded live when it changes.
   Without it, a built-in palette is used.
 
 ## Entering dates

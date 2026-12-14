@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A GTK4 desktop app (Python + PyGObject) that tracks goals: each goal has a progress/target pair and a start/end datetime, shows work-done vs. time-elapsed bars and schedule delta, and can have subtasks (parent progress is computed). Packaged with Nix; targets Linux with pywal theming.
+A GTK4 desktop app (Python + PyGObject) that tracks goals: each goal has a progress/target pair and a start/end datetime, shows work-done vs. time-elapsed bars and schedule delta, and can have subtasks (parent progress is computed). Packaged with Nix; targets Linux with Matugen theming.
 
 ## Commands
 
@@ -24,5 +24,5 @@ Only git-tracked files are visible to `nix build`/`nix flake check`: `git add` n
 `goal_tracker/` package, entry point `__main__:main` -> `app.main`.
 
 - **Pure modules (no GTK, unit-tested):** `model.py` (Goal tree, progress/schedule maths), `timefmt.py` (labels), `dateparse.py` (`parse_when(text, now, Edge)` and `presets`), `order.py` (pure reorder helpers for drag-and-drop), `storage.py` (versioned JSON load/save at `$XDG_CONFIG_HOME/goal-tracker/tasks.json`; migrates v1, quarantines corrupt files, writes `.v1-backup`/`.corrupt-*`/`.partial-*` copies).
-- **GTK:** `app.py` (Gtk.Application, actions), `window.py` (main window, load/save, undo), `theme.py` (`ThemeManager`: packaged `data/fallback-colors.css` + pywal `gtk-theme.css` + `data/style.css` or user override, live reload via file monitors; user CSS must start with `/* goal-tracker-style: 2 */`, otherwise it is moved to `style.css.gtk3-backup`), `widgets/goal_card.py`, `widgets/datetime_button.py`, `widgets/reorder.py` (DragSource/DropTarget wiring that calls the `order.py` helpers).
+- **GTK:** `app.py` (Gtk.Application, actions), `window.py` (main window, load/save, undo), `theme.py` (`ThemeManager`: packaged `data/fallback-colors.css` + Matugen `gtk-theme.css` + `data/style.css` or user override, live reload via file monitors; user CSS must start with `/* goal-tracker-style: 2 */`, otherwise it is moved to `style.css.gtk3-backup`), `widgets/goal_card.py`, `widgets/datetime_button.py`, `widgets/reorder.py` (DragSource/DropTarget wiring that calls the `order.py` helpers).
 - **Tests:** `tests/`; anything needing a display is marked `gui`.

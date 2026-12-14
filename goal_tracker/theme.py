@@ -1,4 +1,4 @@
-"""Theme: packaged GTK4 stylesheet, pywal colours, live reload.
+"""Theme: packaged GTK4 stylesheet, Matugen colours, live reload.
 
 The pure helpers do not import ``gi`` so they work headless; ``ThemeManager``
 imports it lazily.
@@ -16,17 +16,17 @@ from .storage import config_dir
 STYLE_MARKER = "/* goal-tracker-style: 2 */"
 
 
-def pywal_path() -> Path:
+def matugen_path() -> Path:
     cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(cache) / "wal" / "gtk-theme.css"
+    return Path(cache) / "matugen" / "gtk-theme.css"
 
 
 def user_style_path() -> Path:
     return config_dir() / "style.css"
 
 
-def build_css(fallback: str, pywal: str | None, style: str) -> str:
-    return fallback + "\n" + (pywal or "") + "\n" + style
+def build_css(fallback: str, matugen: str | None, style: str) -> str:
+    return fallback + "\n" + (matugen or "") + "\n" + style
 
 
 def legacy_user_css_is_symlink(path: Path) -> bool:
@@ -76,11 +76,11 @@ def _read(path: Path) -> str | None:
 
 def read_css_sources() -> tuple[str, str | None, str]:
     fallback = _packaged("fallback-colors.css")
-    pywal = _read(pywal_path())
+    matugen = _read(matugen_path())
     style = _read(user_style_path())
     if style is None or STYLE_MARKER not in style:
         style = _packaged("style.css")
-    return fallback, pywal, style
+    return fallback, matugen, style
 
 
 class ThemeManager:
@@ -109,7 +109,7 @@ class ThemeManager:
             display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
         )
         self.reload()
-        for p in (pywal_path(), user_style_path()):
+        for p in (matugen_path(), user_style_path()):
             try:
                 f = Gio.File.new_for_path(str(p))
                 m = f.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
